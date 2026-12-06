@@ -1,6 +1,6 @@
 # Manual Testing Guide
 
-> Written for **4.9.x**. **51 cases in total - 12 of them are smoke** (marked 🔥).
+> Written for **4.9.x**. **52 cases in total - 12 of them are smoke** (marked 🔥).
 > A full pass is ~3.5-4 hours for one tester; the smoke subset is ~20 minutes.
 
 This is the **prioritised test plan**: which cases to run, in what order, and how. It is risk-based - cases exist where this bot has actually broken before, or where the automated suite structurally cannot look (real Telegram, real Google Sheets, several people at once, a real deploy).
@@ -9,7 +9,7 @@ This is the **prioritised test plan**: which cases to run, in what order, and ho
 
 | Document | What it is |
 |---|---|
-| **this file** | the plan: 51 cases, selection rules, exploratory charters |
+| **this file** | the plan: 52 cases, selection rules, exploratory charters |
 | `docs/specs/*.md` | exact Given/When/Then per command/flag (`wl_waitlist.md` W1-W13, `clc_clickability.md` C1-C9, `newevent_editevent.md`, `shareevent.md` S1-S15, `ngl_notgoinglist.md`). Cases below point at them - run those scenarios, **tick the result there** |
 | `docs/specs/MANUAL_TESTING.md` | per-topic checklists + the **Regression Watch List** (why each check exists) |
 | `pytest tests/` (1000+ tests) | all logic. Do not re-test it by hand - see section 6 |
@@ -59,10 +59,10 @@ Smoke needs only Hub-PRO, Child, O, A, M1, M2. Use a **staging** bot token, shee
 | `db.py` migrations, startup, deploy | J3, J4, J1 |
 | `main.py` chat-member handling | J2 |
 | `hub_resolver.py` (DM) | G4 |
-| `joinform.py` | G5 |
+| `joinform.py`, `joinform_i18n.py`, `translator.py`, `geminimodel.py` | G5, G6 |
 | `/deleteevent`, `/newevent` | H*, A7 |
 
-## 3. The 51 cases
+## 3. The 52 cases
 
 ### A. Event lifecycle (7)
 
@@ -96,7 +96,7 @@ Smoke needs only Hub-PRO, Child, O, A, M1, M2. Use a **staging** bot token, shee
 - [ ] **D1** 🔥 **Anonymous admin.** *Given* X (anonymous admin) in Hub-PRO. *When* X runs `/shareevent <child>`. *Then* it succeeds with no "disable anonymous" error; a non-admin member running it is still blocked.
 - [ ] **D2** **Non-admin buttons.** *Given* an open event. *When* M2 clicks **Verify**, **Cancel**, **Kick**, **Save & Close**. *Then* nothing changes (alert or ignored); **Going / Not Going / ADD / DROP / ALL** work for M2.
 - [ ] **D3** **Creator rights.** *Given* M1 (non-admin) creates event E1 and A creates E2. *When* M1 clicks **Verify**, **Save & Close** and **Cancel** on E1, and the same on E2. *Then* M1 can do all of it on **their own** E1 and none of it on E2; A can on both; M2 can on neither.
-- [ ] **D4** **Owner-only commands are silent for others.** *When* A, in DM and in a group, sends `/setsub`, `/lockbot`, `/allgroups`, `/allchannels`, `/updatefeature`, `/showtable`, `/version`, `/stats -o`, `/deleteevent`. *Then* **no reply at all**, and `/help -o` does not reveal the owner screen. *When* O sends them: DM-only commands (`/setsub`, `/lockbot`, `/allgroups`, `/allchannels`, `/updatefeature`, `/showtable`, `/version`) in a **group** answer "only works in a DM"; `/stats -o` and `/deleteevent` work in the group.
+- [ ] **D4** **Owner-only commands are silent for others.** *When* A, in DM and in a group, sends `/setsub`, `/lockbot`, `/allgroups`, `/allchannels`, `/updatefeature`, `/showtable`, `/version`, `/geminimodel`, `/stats -o`, `/deleteevent`. *Then* **no reply at all**, and `/help -o` does not reveal the owner screen. *When* O sends them: DM-only commands (`/setsub`, `/lockbot`, `/allgroups`, `/allchannels`, `/updatefeature`, `/showtable`, `/version`, `/geminimodel`) in a **group** answer "only works in a DM"; `/stats -o` and `/deleteevent` work in the group.
 - [ ] **D5** **`/lockbot`.** *When* O runs `/lockbot on` in DM. *Then* every chat stops responding to non-owners: commands and Kick/Return/±guest give an explicit lock message with a way to contact the owner, while **Going / Not Going / ADD / DROP / ALL** on an already-posted event still work; a non-owner's own `/lockbot` gets no reply; a bot restart keeps it locked; `/lockbot off` restores everything.
 
 ### E. Tiers and gating (4)
@@ -124,7 +124,8 @@ Smoke needs only Hub-PRO, Child, O, A, M1, M2. Use a **staging** bot token, shee
 - [ ] **G3** **User commands.** *When* A runs `/adduser <id> @name` twice, `/updateuser @name -p`, `/listusers`, `/listusers -a`, `/listusers -p` (and the long forms), `/notify`, and - after one member changed Going to Not Going and another left Child - `/who 24 -ng`, `/who 24 -l`, `/who 24 -l -c main`, `/who 24 -l -c <alias>`. *Then* the second `/adduser` says "Already in group"; `/listusers` shows "Tracked Users (N)" with **active before passive**; `-a` shows only "Active Users (N)", `-p` only "Passive Users (N)"; `/notify` pings only people who haven't responded; `/who -ng` (no hours = the last 6 h) lists only people who changed **from** another status (a first-time Not Going is not listed), `/who -l` lists departures grouped by chat (`main` = the main group), `-c` narrows it to `main` / an alias / `all`, and nobody is mentioned with `@` or a link.
 - [ ] **G4** 🔥 **DM sticky group.** *Given* A administers two groups. *When* A sends `/start`, picks a group (or `/switchgroup`), then `/status` and a hub command in the DM. *Then* `/start` lists the groups A administers (auto-selects when there is just one); `/status` names the group it reports on; DM commands behave **identically** to running them in that group; a non-admin gets no access. With **two** groups and none selected yet, a hub command typed in the DM shows the picker and, after the choice, runs to the end (for `/editevent`, `/shareevent` and `/reopen` that means the posts are refreshed too); on a FREE group the DM notice names the real command (e.g. `/listaliases`). `/chatid` in the DM shows the **selected group's** id and name (also for a FREE group).
 
-- [ ] **G5** **Join form (`/joinform`, `/joinlink`).** *Given* Hub-PRO with Child (the bot an admin there with "Invite users"), M1 not in Child. *When* A runs `/joinform add "Name?"`, `/joinform add "Sport?" football;tennis;none`, `/joinform preview`, `/joinlink child`; M1 opens the link, answers both questions (the second with a button); M2 opens the same link; M1 opens it again; A runs `/joinlink list`; then Hub-FREE's admin and a non-admin send `/joinform`. *Then* A sees the numbered form and a `t.me/<bot>?start=jf_...` link; M1 is asked one question at a time, then gets an invitation to Child and joins with it (the invitation works once); M2 is told the link has been taken; M1 is told it was used already; `list` shows it as `done` with M1's id; the `JoinForm` tab (Hub with a sheet) has one row with M1's answers under the question texts; the FREE hub is offered the PRO upgrade and the non-admin gets "Only admins".
+- [ ] **G5** **Join form (`/joinform`, `/joinlink`; languages uk / en / es).** *Given* Hub-PRO with Child (the bot an admin there with "Invite users"), M1 not in Child. *When* A runs `/joinform lang en` (the first question is refused before this), `/joinform add "Name?"`, `/joinform add "Sport?" football;tennis;none`, `/joinform preview`, `/joinlink child`; M1 opens the link, answers both questions (the second with a button); M2 opens the same link; M1 opens it again; A runs `/joinlink list`; then M1 opens a fresh link, picks **Español** and answers (with Gemini switched off - no key, or a bad key - the questions are shown in the original English instead); then Hub-FREE's admin and a non-admin send `/joinform`. *Then* A sees the numbered form and a `t.me/<bot>?start=jf_...` link; M1 is asked one question at a time, then gets an invitation to Child and joins with it (the invitation works once); M2 is told the link has been taken; M1 is told it was used already; `list` shows it as `done` with M1's id; the `JoinForm` tab (Hub with a sheet) has one row with M1's answers under the question texts; the FREE hub is offered the PRO upgrade and the non-admin gets "Only admins". With Gemini working, the second link shows questions and buttons in Spanish in a friendly tone, the bot's own sentences are Spanish too, and the sheet row still holds the **English** question texts and the original choice (`tennis`, not `tenis`).
+- [ ] **G6** **`/geminimodel`.** *Given* `GEMINI_API_KEY` set. *When* O sends `/geminimodel` in DM; taps a different model; sends `/geminimodel gemini-nonexistent`; taps **Keep ...**; A sends `/geminimodel`; O sends it in a group. *Then* O sees the current model, who chose it and when, and the models the API offers right now as buttons (embedding / TTS / image / live models are not offered); tapping a model reports "now translates with ..." and the next join-form translation uses it; the nonexistent name is **not saved** ("did not work ... Kept ..."); **Keep** changes nothing; A gets silence; the group answer says it only works in a DM. Without the key the command says it is NOT set and offers no buttons.
 
 ### H. `/deleteevent`, orphaned events and reopen (4)
 

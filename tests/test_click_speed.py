@@ -14,8 +14,6 @@ import pytest
 
 sys.path.insert(0, ".")
 import actions_log
-import db as db_module
-import event_engine
 import handlers
 from tests.helpers import make_bot, make_callback_update, make_context, make_user
 from tests.test_handlers_async import FakeSpreadsheet, MAIN_CHAT, insert_event

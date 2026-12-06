@@ -1134,9 +1134,8 @@ async def _handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
                 def _current_headcount():
                     """Reads-only, uses the SAME cursor/connection already
-                    open here - never call db.get_event_total_going_headcount()
-                    from inside this transaction, it opens its own connection
-                    and would deadlock against this one.
+                    open here - never open a second connection from inside this
+                    transaction, it would deadlock against this one.
 
                     Single unified query across the WHOLE event_id (no
                     chat_id filter) - Variant B means the master hub's own

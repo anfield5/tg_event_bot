@@ -283,6 +283,8 @@ def _build_owner_help_text(expanded: bool = False) -> str:
         f"{updatefeature_detail}{chr(10) if expanded else ''}"
         "/showtable \\[table\\_name\\] \\[sheet\\_name\\] \\- Dumps `SELECT * FROM table_name` into the "
         "named tab of EventBot\\_Config \\(must already exist there\\)\\.\n"
+        "/geminimodel \\[model\\] \\- Choose the Gemini model that translates the join form: no argument lists the models "
+        "available right now as buttons \\(or keep the current one\\); a name switches to it after a test request\\.\n"
         "/version \\- Show the running bot version, when it started \\(and the uptime\\), and the Python / python\\-telegram\\-bot versions\n"
         "\n🌐 *Owner\\-only, but they also work inside a group*\n"
         "/stats \\-o\\|\\-owner \\- Bot\\-wide report: groups/channels the bot is in \\(with/without admin rights\\), "
@@ -435,8 +437,11 @@ async def help_callback_handler(update: Update, context: ContextTypes.DEFAULT_TY
                 if feature_available(hub_chat_id_for_limits, update.effective_user.id, "who") else ""
             )
             + (
-                "/joinform \\[list\\|add\\|edit\\|remove\\|reorder\\|preview\\] \\- The join form: up to 4 questions a person answers with the bot "
-                "BEFORE joining\\. /joinform add \"Question\" \\[choice1;choice2\\] adds one \\(with choices it is answered with buttons\\)\\.\n"
+                "/joinform \\[lang\\|list\\|add\\|edit\\|remove\\|reorder\\|preview\\|retranslate\\] \\- The join form: up to 4 questions a person answers with the bot "
+                "BEFORE joining\\. /joinform lang uk\\|en\\|es sets the language you write them in \\(do it first\\)\\. "
+                "/joinform add \"Question\" \\[choice1;choice2\\] adds one \\(with choices it is answered with buttons\\)\\. "
+                "The person picks Ukrainian, English or Spanish and reads the questions translated in a friendly way; "
+                "/joinform preview es shows how\\.\n"
                 "/joinlink main\\|alias\\|chat id \\- A one\\-time link to the form: whoever opens it first answers the questions and then gets a "
                 "one\\-time invitation to that chat\\. /joinlink list shows the latest links, /joinlink revoke token cancels an unused one\\.\n"
                 if feature_available(hub_chat_id_for_limits, update.effective_user.id, "join_form") else ""

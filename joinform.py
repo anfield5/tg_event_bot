@@ -11,6 +11,11 @@ answers with an invitation):
   4. After the last answer the bot creates a one-time (member_limit 1) invitation to the chosen chat and sends it. The link is then
      used up. If the invitation cannot be made (the bot lost its rights there), the answers are kept, the admin is told, and opening
      the link again retries the invitation.
+Languages (uk / en / es): the form has ONE source language - /joinform lang - the language its questions are written in. When
+the person opens the link they pick their language; if it differs, the question and its buttons are shown translated (Gemini, see
+translator.py; friendly tone). Translations are cached in join_form_questions.translations, made when a question is added or
+edited, and lazily if one is missing; if translating fails the person simply sees the original text. Answers are always stored
+and sent to the sheet in the SOURCE language of the question (a button answer is the original choice, whatever language was shown).
 Answers: SQLite is the record (join_form_responses, one row per answer); with a bound sheet a row also goes to the JoinForm tab
 (columns = the question texts, new questions add columns). A failed sheet write is only logged - the answers stay in SQLite.
 """
@@ -18,6 +23,7 @@ import asyncio
 import json
 import re
 import secrets
+import time
 from datetime import datetime, timedelta
 
 from gspread.exceptions import WorksheetNotFound
@@ -25,7 +31,10 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
 from config import logger, ICON_ADMIN_ONLY, ICON_WARNING
-from db import get_connection
+from db import get_connection, get_setting, set_setting
+from joinform_i18n import LANGS, DEFAULT_LANG, tr, guess_lang
+import translator
+from translator import TranslatorError
 from hub_resolver import resolve_hub_chat_id, register_hub_command
 from sheets import get_sheet_for_chat, open_spreadsheet
 from subscription import require_feature, feature_available
@@ -42,15 +51,23 @@ SHEET_TAB = "JoinForm"
 SHEET_BASE = ["TIMESTAMP", "USER_ID", "USERNAME", "NAME", "JOINED_TO"]
 START_PREFIX = "jf_"
 CALLBACK_PREFIX = "jfc_"
+LANG_PREFIX = "jfl_"
+LANG_KEY = "joinform.lang"           # bot_settings, scope = the hub: the language the form's questions are written in
+MAX_TRANSLATED_CHOICE_LEN = 2 * MAX_CHOICE_LEN
+_FAILED_RETRY_SECONDS = 300          # after a failed translation, do not hammer the API for this long
+_translation_failed_until: dict = {}
+LANGUAGE_PROMPT = "🌐 Choose your language / Оберіть мову / Elige tu idioma"
 
 FORM_USAGE = (
+    "/joinform lang uk|en|es                      - the language you write the questions in (set it first)\n"
     "/joinform list\n"
     "/joinform add \"Question\"                      - a question with a free-text answer\n"
     "/joinform add \"Question\" yes;no;maybe         - a question answered with buttons (2-8 choices, separated by ;)\n"
     "/joinform edit <n> \"New text\"                 - change the text of question n\n"
     "/joinform remove <n>\n"
     "/joinform reorder <n> <m>                     - swap questions n and m\n"
-    "/joinform preview                             - the form as a person sees it"
+    "/joinform preview [uk|en|es]                 - the form as a person sees it (in that language, translated)\n"
+    "/joinform retranslate                         - make the translations again"
 )
 LINK_USAGE = (
     "/joinlink <main | alias | chat id>   - a one-time link to the form; after it the person gets an invitation to that chat\n"
@@ -66,10 +83,85 @@ def get_questions(hub_chat_id) -> list:
     """[{id, position, question, choices (list or None)}], in order."""
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT id, position, question, choices FROM join_form_questions WHERE hub_chat_id = ? ORDER BY position, id",
+            "SELECT id, position, question, choices, translations FROM join_form_questions WHERE hub_chat_id = ? ORDER BY position, id",
             (str(hub_chat_id),),
         ).fetchall()
-    return [{"id": r[0], "position": r[1], "question": r[2], "choices": json.loads(r[3]) if r[3] else None} for r in rows]
+    return [{"id": r[0], "position": r[1], "question": r[2], "choices": json.loads(r[3]) if r[3] else None,
+             "translations": json.loads(r[4]) if r[4] else {}} for r in rows]
+
+
+def stored_form_lang(hub_chat_id):
+    """The language the admin set with /joinform lang, or None if they never did."""
+    value = get_setting(str(hub_chat_id), LANG_KEY)
+    return value if value in LANGS else None
+
+
+def form_lang(hub_chat_id) -> str:
+    return stored_form_lang(hub_chat_id) or DEFAULT_LANG
+
+
+def set_form_lang(hub_chat_id, lang: str, by_user_id=None) -> None:
+    """Sets the source language. The cached translations were made FROM the old language, so they are dropped."""
+    set_setting(str(hub_chat_id), LANG_KEY, lang, by_user_id)
+    with get_connection() as conn:
+        conn.execute("UPDATE join_form_questions SET translations = NULL WHERE hub_chat_id = ?", (str(hub_chat_id),))
+        conn.commit()
+
+
+def _store_translations(question_id: int, translations: dict) -> None:
+    with get_connection() as conn:
+        conn.execute("UPDATE join_form_questions SET translations = ? WHERE id = ?",
+                     (json.dumps(translations, ensure_ascii=False) if translations else None, question_id))
+        conn.commit()
+
+
+async def ensure_translations(hub_chat_id, q: dict, langs=None, force: bool = False) -> dict:
+    """Makes sure question `q` has a cached translation into each language in `langs` (default: both others).
+    -> {lang: True | the reason it could not be made}. Failures are remembered for a few minutes so a dead API is not hammered."""
+    source = form_lang(hub_chat_id)
+    have = {} if force else dict(q.get("translations") or {})
+    status = {}
+    for lang in (langs or [l for l in LANGS if l != source]):
+        if lang == source:
+            continue
+        if lang in have:
+            status[lang] = True
+            continue
+        key = (q["id"], lang)
+        if not force and _translation_failed_until.get(key, 0) > time.time():
+            status[lang] = "the translation service failed a moment ago"
+            continue
+        try:
+            out = await translator.translate_texts([q["question"]] + list(q["choices"] or []), source, lang)
+            if any(len(c) > MAX_TRANSLATED_CHOICE_LEN for c in out[1:]):
+                raise TranslatorError("a translated choice was too long for a button")
+        except TranslatorError as e:
+            _translation_failed_until[key] = time.time() + _FAILED_RETRY_SECONDS
+            logger.warning(f"Join form: no {lang} translation for question {q['id']}: {e}")
+            status[lang] = str(e)
+            continue
+        have[lang] = {"q": out[0], "choices": out[1:] or None}
+        status[lang] = True
+    _store_translations(q["id"], have)
+    q["translations"] = have
+    return status
+
+
+async def localized(link_or_hub, lang: str, q: dict):
+    """(text, buttons) of question `q` as a person who reads `lang` sees it - the original text when no translation exists."""
+    hub = link_or_hub["hub"] if isinstance(link_or_hub, dict) else str(link_or_hub)
+    if not lang or lang == form_lang(hub):
+        return q["question"], q["choices"]
+    if lang not in (q.get("translations") or {}):
+        await ensure_translations(hub, q, langs=[lang])
+    t = (q.get("translations") or {}).get(lang)
+    if not t:
+        return q["question"], q["choices"]
+    if q["choices"]:
+        if not t.get("choices") or len(t["choices"]) != len(q["choices"]):
+            return q["question"], q["choices"]
+        return t["q"], t["choices"]
+    return t["q"], None
 
 
 def _renumber(conn, hub_chat_id) -> None:
@@ -79,14 +171,16 @@ def _renumber(conn, hub_chat_id) -> None:
         conn.execute("UPDATE join_form_questions SET position = ? WHERE id = ?", (pos, qid))
 
 
-def add_question(hub_chat_id, text: str, choices=None) -> None:
+def add_question(hub_chat_id, text: str, choices=None) -> int:
+    """-> the new question's id."""
     with get_connection() as conn:
-        conn.execute(
+        cur = conn.execute(
             "INSERT INTO join_form_questions (hub_chat_id, position, question, choices) VALUES (?, 999999, ?, ?)",
             (str(hub_chat_id), text, json.dumps(choices, ensure_ascii=False) if choices else None),
         )
         _renumber(conn, hub_chat_id)
         conn.commit()
+        return cur.lastrowid
 
 
 def remove_question(hub_chat_id, n: int) -> bool:
@@ -106,7 +200,7 @@ def edit_question(hub_chat_id, n: int, text: str, choices=None) -> bool:
         return False
     with get_connection() as conn:
         conn.execute(
-            "UPDATE join_form_questions SET question = ?, choices = ? WHERE id = ?",
+            "UPDATE join_form_questions SET question = ?, choices = ?, translations = NULL WHERE id = ?",
             (text, json.dumps(choices, ensure_ascii=False) if choices else None, questions[n - 1]["id"]),
         )
         conn.commit()
@@ -151,12 +245,38 @@ def parse_question(rest: str):
     return text, choices, None
 
 
-def _describe(questions) -> str:
+def _describe(questions, lang_note: str = "") -> str:
     if not questions:
         return "The form has no questions yet. Add one with /joinform add \"Question\"."
     lines = []
     for i, q in enumerate(questions, start=1):
         lines.append(f"{i}. {q['question']}" + (f"\n   buttons: {' | '.join(q['choices'])}" if q["choices"] else "   (free text)"))
+    return (lang_note + "\n\n" if lang_note else "") + "\n".join(lines)
+
+
+def _lang_label(lang: str) -> str:
+    flag, name = LANGS[lang]
+    return f"{flag} {name}"
+
+
+def _lang_note(hub: str) -> str:
+    stored = stored_form_lang(hub)
+    if stored:
+        return f"Written in: {_lang_label(stored)}"
+    return f"Written in: {_lang_label(DEFAULT_LANG)} (not set yet - /joinform lang uk|en|es)"
+
+
+def _translation_note(status: dict) -> str:
+    """One line for the admin: which translations exist, which failed and why."""
+    if not status:
+        return ""
+    ok = [l for l, v in status.items() if v is True]
+    bad = {l: v for l, v in status.items() if v is not True}
+    lines = []
+    if ok:
+        lines.append("🌐 Translated into: " + ", ".join(_lang_label(l) for l in ok))
+    for l, why in bad.items():
+        lines.append(f"{ICON_WARNING} No {_lang_label(l)} translation ({why}). People who pick it see the original until /joinform retranslate works.")
     return "\n".join(lines)
 
 
@@ -166,12 +286,12 @@ def _describe(questions) -> str:
 def _link(token: str):
     with get_connection() as conn:
         r = conn.execute(
-            "SELECT token, hub_chat_id, target_chat_id, created_by, created_at, status, user_id FROM join_form_links WHERE token = ?",
+            "SELECT token, hub_chat_id, target_chat_id, created_by, created_at, status, user_id, lang FROM join_form_links WHERE token = ?",
             (token,),
         ).fetchone()
     if not r:
         return None
-    return dict(zip(("token", "hub", "target", "created_by", "created_at", "status", "user_id"), r))
+    return dict(zip(("token", "hub", "target", "created_by", "created_at", "status", "user_id", "lang"), r))
 
 
 def _set_link(token: str, **fields) -> None:
@@ -241,7 +361,7 @@ async def _admin_gate(update, context, command, override_chat_id):
 
 @register_hub_command("joinform")
 async def joinform_command(update: Update, context: ContextTypes.DEFAULT_TYPE, override_chat_id: str = None):
-    """/joinform list | add | edit | remove | reorder | preview - the hub's one form. See the module docstring."""
+    """/joinform lang | list | add | edit | remove | reorder | preview | retranslate - the hub's one form. See the module docstring."""
     hub = await _admin_gate(update, context, "joinform", override_chat_id)
     if hub is None:
         return
@@ -251,25 +371,62 @@ async def joinform_command(update: Update, context: ContextTypes.DEFAULT_TYPE, o
     rest = parts[2] if len(parts) > 2 else ""
     questions = get_questions(hub)
 
-    if sub in ("list", "preview"):
+    if sub == "lang":
+        wanted = rest.strip().lower()
+        if not wanted:
+            await reply(f"{_lang_note(hub)}\n\nChange it with /joinform lang uk|en|es")
+        elif wanted not in LANGS:
+            await reply(f"{ICON_WARNING} Choose one of: uk, en, es.")
+        else:
+            changed = stored_form_lang(hub) != wanted
+            set_form_lang(hub, wanted, update.effective_user.id)
+            note = ("\nThe questions already in the form are now taken as written in this language - their old translations were dropped "
+                    "and are made again when needed." if changed and questions else "")
+            await reply(f"✅ The questions are written in {_lang_label(wanted)}.{note}")
+    elif sub == "retranslate":
+        if not questions:
+            await reply(f"{ICON_WARNING} The form has no questions yet.")
+            return
+        notes = []
+        for i, q in enumerate(questions, start=1):
+            notes.append(f"{i}. " + (_translation_note(await ensure_translations(hub, q, force=True)) or "-"))
+        await reply("\n".join(notes))
+    elif sub in ("list", "preview"):
         head = "The form a person sees:" if sub == "preview" else "The join form:"
-        await reply(f"{head}\n\n{_describe(questions)}")
+        shown, lang = questions, None
+        if sub == "preview" and rest.strip():
+            lang = rest.strip().lower()
+            if lang not in LANGS:
+                await reply(f"{ICON_WARNING} Choose one of: uk, en, es.")
+                return
+            shown = []
+            for q in questions:
+                text, choices = await localized(hub, lang, q)
+                shown.append({**q, "question": text, "choices": choices})
+            head = f"The form a person sees in {_lang_label(lang)}:"
+        await reply(f"{head}\n\n{_describe(shown, _lang_note(hub) if lang is None else '')}")
     elif sub == "add":
         if len(questions) >= MAX_QUESTIONS:
             await reply(f"{ICON_WARNING} The form has {MAX_QUESTIONS} questions already - remove one first.")
+            return
+        if not questions and stored_form_lang(hub) is None:
+            await reply(f"{ICON_WARNING} First choose the language you write the questions in: /joinform lang uk|en|es")
             return
         text, choices, error = parse_question(rest)
         if error:
             await reply(f"{ICON_WARNING} {error}\n\n{FORM_USAGE}")
             return
-        add_question(hub, text, choices)
-        await reply(f"✅ Added as question {len(questions) + 1}.\n\n{_describe(get_questions(hub))}")
+        qid = add_question(hub, text, choices)
+        added = next(q for q in get_questions(hub) if q["id"] == qid)
+        note = _translation_note(await ensure_translations(hub, added))
+        await reply(f"✅ Added as question {len(questions) + 1}.\n\n{_describe(get_questions(hub), _lang_note(hub))}" + (f"\n\n{note}" if note else ""))
     elif sub in ("remove", "edit", "reorder"):
         nums = rest.split(None, 1)
         if not nums or not nums[0].isdigit():
             await reply(f"{ICON_WARNING} Give the question number.\n\n{FORM_USAGE}")
             return
         n = int(nums[0])
+        note = ""
         if sub == "remove":
             ok = remove_question(hub, n)
         elif sub == "reorder":
@@ -284,10 +441,13 @@ async def joinform_command(update: Update, context: ContextTypes.DEFAULT_TYPE, o
                 await reply(f"{ICON_WARNING} {error}\n\n{FORM_USAGE}")
                 return
             ok = edit_question(hub, n, text, choices)
+            if ok:
+                edited = get_questions(hub)[n - 1]
+                note = _translation_note(await ensure_translations(hub, edited))
         if not ok:
             await reply(f"{ICON_WARNING} There is no such question (the form has {len(questions)}).")
             return
-        await reply(f"✅ Done.\n\n{_describe(get_questions(hub))}")
+        await reply(f"✅ Done.\n\n{_describe(get_questions(hub), _lang_note(hub))}" + (f"\n\n{note}" if note else ""))
     else:
         await reply(f"{ICON_WARNING} /joinform what?\n\n{FORM_USAGE}")
 
@@ -356,53 +516,91 @@ async def joinlink_command(update: Update, context: ContextTypes.DEFAULT_TYPE, o
 # ---------------------------------------------------------------------------
 # The person's side
 # ---------------------------------------------------------------------------
-def _choice_keyboard(token: str, q: dict):
-    return InlineKeyboardMarkup([[InlineKeyboardButton(c, callback_data=f"{CALLBACK_PREFIX}{token}_{i}")] for i, c in enumerate(q["choices"])])
+def _choice_keyboard(token: str, labels: list):
+    return InlineKeyboardMarkup([[InlineKeyboardButton(c, callback_data=f"{CALLBACK_PREFIX}{token}_{i}")] for i, c in enumerate(labels)])
+
+
+def _lang_keyboard(token: str):
+    return InlineKeyboardMarkup([[InlineKeyboardButton(_lang_label(l), callback_data=f"{LANG_PREFIX}{token}_{l}")] for l in LANGS])
+
+
+async def _ask_language(bot, chat_id, link) -> None:
+    await bot.send_message(chat_id=chat_id, text=LANGUAGE_PROMPT, reply_markup=_lang_keyboard(link["token"]))
 
 
 async def _ask(bot, chat_id, link, q: dict) -> None:
     questions = get_questions(link["hub"])
     number = next((i for i, x in enumerate(questions, start=1) if x["id"] == q["id"]), 1)
-    text = f"Question {number} of {len(questions)}\n\n{q['question']}"
-    if q["choices"]:
-        await bot.send_message(chat_id=chat_id, text=text, reply_markup=_choice_keyboard(link["token"], q))
+    lang = link.get("lang") or DEFAULT_LANG
+    text, buttons = await localized(link, lang, q)
+    text = f"{tr(lang, 'question_n', n=number, total=len(questions))}\n\n{text}"
+    if buttons:
+        await bot.send_message(chat_id=chat_id, text=text, reply_markup=_choice_keyboard(link["token"], buttons))
     else:
-        await bot.send_message(chat_id=chat_id, text=text + "\n\n(type your answer)")
+        await bot.send_message(chat_id=chat_id, text=text + "\n\n" + tr(lang, "type_answer"))
 
 
 async def begin_form(update: Update, context: ContextTypes.DEFAULT_TYPE, token: str) -> None:
     """/start jf_<token>: the person opened a link."""
     reply = update.message.reply_text
     user = update.effective_user
+    guess = guess_lang(user)
     link = _link(token)
     if not link or link["status"] == "revoked":
-        await reply("This link doesn't work (any more). Ask the admin for a new one.")
+        await reply(tr(guess, "bad_link"))
         return
     if link["user_id"] and link["user_id"] != str(user.id):
-        await reply("This link has been taken by someone else. Ask the admin for your own link.")
+        await reply(tr(link.get("lang") or guess, "taken"))
         return
     if link["status"] == "done":
-        await reply("This link has been used already. Ask the admin for a new one if you need it.")
+        await reply(tr(link.get("lang") or guess, "used"))
         return
     if not feature_available(link["hub"], int(link["created_by"] or 0), FEATURE):
-        await reply("This form is not active right now. Please contact the admin.")
+        await reply(tr(link.get("lang") or guess, "inactive"))
         return
     if not get_questions(link["hub"]):
-        await reply("This form has no questions at the moment. Please contact the admin.")
+        await reply(tr(link.get("lang") or guess, "no_questions"))
         return
 
-    if link["status"] == "new":
+    was_new = link["status"] == "new"
+    if was_new:
         _set_link(token, status="filling", user_id=str(user.id))
         link["status"], link["user_id"] = "filling", str(user.id)
-        await reply("👋 Hi! Please answer a few short questions - then I'll send you the invitation.")
-    elif link["status"] == "filling":
-        await reply("Let's continue where you stopped.")
+    if not link.get("lang"):
+        await _ask_language(context.bot, update.effective_chat.id, link)      # the greeting follows the choice
+        return
+    if not was_new and link["status"] == "filling":
+        await reply(tr(link["lang"], "continue"))
 
     q = _next_question(link)
     if q is None:                      # everything answered (a retry of the invitation)
         await _finish(context.bot, update.effective_chat.id, link, user)
     else:
         await _ask(context.bot, update.effective_chat.id, link, q)
+
+
+async def language_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """A tap on a language button: jfl_<token>_<uk|en|es>."""
+    query = update.callback_query
+    await query.answer()
+    m = re.match(rf"^{LANG_PREFIX}([A-Za-z0-9_-]+)_(uk|en|es)$", query.data or "")
+    link = _link(m.group(1)) if m else None
+    if not link or link["status"] != "filling" or link["user_id"] != str(query.from_user.id):
+        return
+    lang = m.group(2)
+    _set_link(link["token"], lang=lang)
+    link["lang"] = lang
+    try:
+        await query.edit_message_text(f"✅ {_lang_label(lang)}")
+    except Exception:
+        pass
+    chat_id = query.message.chat_id
+    q = _next_question(link)
+    if q is None:
+        await _finish(context.bot, chat_id, link, query.from_user)
+        return
+    await context.bot.send_message(chat_id=chat_id, text=tr(lang, "continue" if _answers(link["token"]) else "hello"))
+    await _ask(context.bot, chat_id, link, q)
 
 
 def _active_link_of(user_id):
@@ -425,23 +623,29 @@ async def handle_text_answer(update: Update, context: ContextTypes.DEFAULT_TYPE)
     link = _active_link_of(update.effective_user.id)
     if link is None:
         return
+    if not link.get("lang"):
+        await _ask_language(context.bot, update.effective_chat.id, link)
+        return
+    lang = link["lang"]
     q = _next_question(link)
     if q is None:
         await _finish(context.bot, update.effective_chat.id, link, update.effective_user)
         return
     text = (update.message.text or "").strip()
     if q["choices"]:
-        match = next((c for c in q["choices"] if c.lower() == text.lower()), None)
-        if match is None:
-            await update.message.reply_text("Please tap one of the buttons:")
+        _shown_text, buttons = await localized(link, lang, q)
+        wanted = text.lower()
+        index = next((i for i, c in enumerate(q["choices"]) if c.lower() == wanted or (buttons and buttons[i].lower() == wanted)), None)
+        if index is None:
+            await update.message.reply_text(tr(lang, "tap_button"))
             await _ask(context.bot, update.effective_chat.id, link, q)
             return
-        text = match
+        text = q["choices"][index]                       # always the ORIGINAL choice
     if not text:
-        await update.message.reply_text("Please type your answer.")
+        await update.message.reply_text(tr(lang, "type_please"))
         return
     if len(text) > MAX_ANSWER_LEN:
-        await update.message.reply_text(f"That is too long - please keep it under {MAX_ANSWER_LEN} characters.")
+        await update.message.reply_text(tr(lang, "too_long", limit=MAX_ANSWER_LEN))
         return
     await _record(context.bot, update.effective_chat.id, link, q, text, update.effective_user)
 
@@ -458,9 +662,11 @@ async def choice_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     idx = int(m.group(2))
     if q is None or not q["choices"] or idx >= len(q["choices"]):
         return                                            # an old button of a question that is already answered
-    answer = q["choices"][idx]
+    answer = q["choices"][idx]                            # the ORIGINAL choice is what is stored
+    _shown_text, buttons = await localized(link, link.get("lang") or DEFAULT_LANG, q)
+    shown = buttons[idx] if buttons and idx < len(buttons) else answer
     try:
-        await query.edit_message_text(f"{query.message.text}\n\n✅ {answer}")
+        await query.edit_message_text(f"{query.message.text}\n\n✅ {shown}")
     except Exception:
         pass
     await _record(context.bot, query.message.chat_id, link, q, answer, query.from_user)
@@ -482,6 +688,7 @@ async def _record(bot, chat_id, link, q: dict, answer: str, user) -> None:
 
 async def _finish(bot, chat_id, link, user) -> None:
     """All answered: keep them, then send the one-time invitation (retried by opening the link again if it fails)."""
+    lang = link.get("lang") or guess_lang(user)
     first_time = link["status"] == "filling"
     if first_time:
         _set_link(link["token"], status="answered", answered_at=now2ddmmyy())
@@ -492,8 +699,7 @@ async def _finish(bot, chat_id, link, user) -> None:
             expire_date=datetime.now() + timedelta(hours=INVITE_TTL_HOURS), name=f"form {link['token'][:8]}")
     except Exception as e:
         logger.error(f"Join form {link['token']}: could not create the invitation to {link['target']}: {e}")
-        await bot.send_message(chat_id=chat_id, text="Thank you, your answers are saved ✅\n\nI couldn't create your invitation right now - I told the admin. "
-                                                     "Open the same link again a bit later and I'll try once more.")
+        await bot.send_message(chat_id=chat_id, text=tr(lang, "saved_failed"))
         if link["created_by"]:
             try:
                 await bot.send_message(chat_id=int(link["created_by"]), text=(
@@ -503,8 +709,7 @@ async def _finish(bot, chat_id, link, user) -> None:
                 pass
         return
     _set_link(link["token"], status="done")
-    await bot.send_message(chat_id=chat_id, text=(
-        f"Thank you, your answers are saved ✅\n\nHere is your invitation (one person, valid for {INVITE_TTL_HOURS // 24} days):\n{invite.invite_link}"))
+    await bot.send_message(chat_id=chat_id, text=tr(lang, "saved_invite", days=INVITE_TTL_HOURS // 24, link=invite.invite_link))
 
 
 async def _write_sheet_row(link, user) -> None:

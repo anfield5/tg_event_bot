@@ -67,10 +67,9 @@ class TestSwitchStorage:
         assert conn.execute("SELECT min_tier FROM all_features WHERE feature_key = 'reopen'").fetchone() == ("OWNER",)
         conn.close()
 
-    def test_latest_event_and_the_blocking_event(self, db_path):
+    def test_the_blocking_event(self, db_path):
         seed(db_path, "old", status=0, name="Old one")
         seed(db_path, "new", status=2, name="New one")
-        assert db_module.latest_event_of_hub(HUB) == ("new", 2, "New one")
         assert db_module.other_active_event(HUB, "new") == "Old one"
         assert db_module.other_active_event(HUB, "old") is None
 

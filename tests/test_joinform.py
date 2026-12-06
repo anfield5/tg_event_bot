@@ -12,9 +12,20 @@ import pytest
 
 sys.path.insert(0, ".")
 import joinform
+from translator import TranslatorError
 from tests.helpers import make_bot, make_callback_update, make_chat, make_context, make_message, make_update, make_user
 
 HUB, CHILD, ADMIN, M1, M2 = "-100", "-200", 1, 11, 12
+
+
+@pytest.fixture(autouse=True)
+def _form_is_written_in_english(db_path):
+    """Most tests do not care about languages: the form is in English and the translator is switched off (the questions
+    are then shown as written). The language tests below patch the translator themselves."""
+    joinform.set_form_lang(HUB, "en")
+    joinform._translation_failed_until.clear()
+    with patch("translator.translate_texts", new_callable=AsyncMock, side_effect=TranslatorError("off in this test")):
+        yield
 
 
 @pytest.fixture(autouse=True)
@@ -69,11 +80,23 @@ def person(user_id=M1):
     return chat, make_user(user_id=user_id, username=f"u{user_id}", first_name="Ann")
 
 
-async def opens_link(bot, token, user_id=M1):
+async def opens_link(bot, token, user_id=M1, lang="en"):
+    """Opens the link; if the person has not chosen a language yet, chooses `lang` (None = leave the language prompt open)."""
     chat, user = person(user_id)
     upd = make_update(chat=chat, user=user, message=make_message(chat=chat, user=user, text=f"/start jf_{token}"))
     await joinform.begin_form(upd, make_context(bot=bot, args=[f"jf_{token}"]), token)
-    return [c.args[0] for c in upd.message.reply_text.call_args_list]
+    replies = [c.args[0] for c in upd.message.reply_text.call_args_list]
+    link = joinform._link(token)
+    if lang and link and link["status"] == "filling" and link["user_id"] == str(user_id) and not link["lang"]:
+        await picks_language(bot, token, lang, user_id)
+    return replies
+
+
+async def picks_language(bot, token, lang="en", user_id=M1):
+    upd = make_callback_update(f"jfl_{token}_{lang}", chat_id=user_id, user=make_user(user_id=user_id))
+    upd.callback_query.edit_message_text = AsyncMock()
+    await joinform.language_callback(upd, make_context(bot=bot))
+    return upd
 
 
 async def types(bot, text, user_id=M1):
@@ -336,3 +359,219 @@ class TestStartLink:
 
     async def test_the_feature_is_seeded_as_pro(self, db_path):
         assert sql(db_path, "SELECT min_tier FROM all_features WHERE feature_key = 'join_form'") == [("PRO",)]
+
+
+# ---------------------------------------------------------------------------
+# Languages (uk / en / es)
+# ---------------------------------------------------------------------------
+UK = {"Your name?": "Як тебе звати?", "Sport?": "Який спорт?", "football": "футбол", "tennis": "теніс", "none": "жодного"}
+ES = {"Your name?": "¿Cómo te llamas?", "Sport?": "¿Qué deporte?", "football": "fútbol", "tennis": "tenis", "none": "ninguno"}
+
+
+class FakeTranslator:
+    """Stands in for Gemini: a dictionary per target language; counts the calls."""
+
+    def __init__(self):
+        self.calls = []
+
+    async def __call__(self, texts, src, dst):
+        self.calls.append((list(texts), src, dst))
+        table = {"uk": UK, "es": ES}[dst]
+        return [table[t] for t in texts]
+
+
+@pytest.fixture()
+def gemini():
+    fake = FakeTranslator()
+    with patch("translator.translate_texts", new=fake):
+        yield fake
+
+
+def stored_translations(db_path):
+    import json
+    return {r[0]: json.loads(r[1]) if r[1] else None for r in sql(db_path, "SELECT question, translations FROM join_form_questions")}
+
+
+class TestFormLanguage:
+    async def test_the_first_question_needs_the_language_to_be_chosen(self, hub):
+        sql(hub, "DELETE FROM bot_settings WHERE key = 'joinform.lang'")
+        replies = await admin_says(bot_with(), '/joinform add "Your name?"')
+        assert "/joinform lang" in replies[0] and joinform.get_questions(HUB) == []
+
+    async def test_lang_shows_sets_and_rejects(self, hub):
+        bot = bot_with()
+        assert "English" in (await admin_says(bot, "/joinform lang"))[0]
+        assert "Українська" in (await admin_says(bot, "/joinform lang uk"))[0]
+        assert joinform.form_lang(HUB) == "uk"
+        assert "Choose one of" in (await admin_says(bot, "/joinform lang fr"))[0]
+        assert joinform.form_lang(HUB) == "uk"
+
+    async def test_changing_the_language_drops_the_old_translations(self, hub, gemini):
+        bot = bot_with()
+        await admin_says(bot, '/joinform add "Your name?"')
+        assert stored_translations(hub)["Your name?"] is not None
+        replies = await admin_says(bot, "/joinform lang uk")
+        assert "translations were dropped" in replies[0]
+        assert stored_translations(hub)["Your name?"] is None
+
+    async def test_the_language_is_a_setting_of_the_hub_with_who_set_it(self, hub):
+        await admin_says(bot_with(), "/joinform lang es")
+        assert sql(hub, "SELECT value, set_by FROM bot_settings WHERE scope = ? AND key = 'joinform.lang'", HUB) == [("es", str(ADMIN))]
+
+
+class TestTranslationsOfTheQuestions:
+    async def test_adding_a_question_translates_it_and_its_buttons_into_the_other_two_languages(self, hub, gemini):
+        replies = await admin_says(bot_with(), '/joinform add "Sport?" football;tennis;none')
+        assert {(c[1], c[2]) for c in gemini.calls} == {("en", "uk"), ("en", "es")}
+        assert gemini.calls[0][0] == ["Sport?", "football", "tennis", "none"]
+        assert stored_translations(hub)["Sport?"] == {"uk": {"q": "Який спорт?", "choices": ["футбол", "теніс", "жодного"]},
+                                                      "es": {"q": "¿Qué deporte?", "choices": ["fútbol", "tenis", "ninguno"]}}
+        assert "Translated into" in replies[0]
+
+    async def test_a_failed_translation_is_reported_and_the_question_is_still_added(self, hub):
+        replies = await admin_says(bot_with(), '/joinform add "Your name?"')      # the autouse fixture makes the translator fail
+        assert "No 🇺🇦 Українська translation" in replies[0] and "off in this test" in replies[0]
+        assert [q["question"] for q in joinform.get_questions(HUB)] == ["Your name?"]
+
+    async def test_editing_a_question_translates_the_new_text_again(self, hub, gemini):
+        bot = bot_with()
+        await admin_says(bot, '/joinform add "Your name?"')
+        gemini.calls.clear()
+        await admin_says(bot, '/joinform edit 1 "Sport?"')
+        assert [c[0] for c in gemini.calls] == [["Sport?"], ["Sport?"]]
+        assert stored_translations(hub)["Sport?"]["uk"]["q"] == "Який спорт?"
+
+    async def test_retranslate_redoes_everything(self, hub, gemini):
+        bot = bot_with()
+        await admin_says(bot, '/joinform add "Your name?"')
+        gemini.calls.clear()
+        replies = await admin_says(bot, "/joinform retranslate")
+        assert len(gemini.calls) == 2 and "1." in replies[0]
+
+    async def test_preview_in_another_language_shows_the_translation(self, hub, gemini):
+        bot = bot_with()
+        await admin_says(bot, '/joinform add "Sport?" football;tennis')
+        text = (await admin_says(bot, "/joinform preview es"))[0]
+        assert "¿Qué deporte?" in text and "fútbol | tenis" in text and "Español" in text
+        assert "Sport?" in (await admin_says(bot, "/joinform preview"))[0]
+        assert "Choose one of" in (await admin_says(bot, "/joinform preview fr"))[0]
+
+
+class TestAPersonPicksALanguage:
+    async def setup_form(self, hub, bot):
+        await admin_says(bot, '/joinform add "Your name?"')
+        await admin_says(bot, '/joinform add "Sport?" football;tennis;none')
+        await admin_says(bot, "/joinlink child")
+        return only_token(hub)
+
+    async def test_the_link_first_asks_for_the_language_with_three_buttons(self, hub, gemini):
+        bot = bot_with()
+        token = await self.setup_form(hub, bot)
+        await opens_link(bot, token, lang=None)
+        call = bot.send_message.call_args
+        assert "Оберіть мову" in call.kwargs["text"]
+        assert [b.callback_data for row in call.kwargs["reply_markup"].inline_keyboard for b in row] == [f"jfl_{token}_{l}" for l in ("uk", "en", "es")]
+        assert sql(hub, "SELECT lang FROM join_form_links") == [(None,)]
+
+    async def test_in_ukrainian_the_person_reads_the_translation_but_the_answers_are_stored_in_the_source_language(self, hub, gemini):
+        bot = bot_with()
+        token = await self.setup_form(hub, bot)
+        await opens_link(bot, token, lang="uk")
+        texts = sent_texts(bot)
+        assert "Привіт" in texts[-2] and "Запитання 1 з 2" in texts[-1] and "Як тебе звати?" in texts[-1]
+        await types(bot, "Оля")
+        last = bot.send_message.call_args
+        assert "Який спорт?" in last.kwargs["text"]
+        assert [b.text for row in last.kwargs["reply_markup"].inline_keyboard for b in row] == ["футбол", "теніс", "жодного"]
+        await taps(bot, token, 1)
+        assert "https://t.me/+ONETIME" in sent_texts(bot)[-1] and "Дякую" in sent_texts(bot)[-1]
+        assert sorted(sql(hub, "SELECT question_text, answer FROM join_form_responses")) == [("Sport?", "tennis"), ("Your name?", "Оля")]
+        assert sql(hub, "SELECT lang FROM join_form_links") == [("uk",)]
+
+    async def test_a_typed_translated_button_label_counts_and_is_stored_as_the_original_choice(self, hub, gemini):
+        bot = bot_with()
+        token = await self.setup_form(hub, bot)
+        await opens_link(bot, token, lang="es")
+        await types(bot, "Ana")
+        await types(bot, "Tenis")
+        assert ("Sport?", "tennis") in sql(hub, "SELECT question_text, answer FROM join_form_responses")
+
+    async def test_the_source_language_needs_no_translation_at_all(self, hub, gemini):
+        bot = bot_with()
+        token = await self.setup_form(hub, bot)
+        gemini.calls.clear()
+        await opens_link(bot, token, lang="en")
+        assert gemini.calls == []
+        assert "Question 1 of 2" in sent_texts(bot)[-1] and "Your name?" in sent_texts(bot)[-1]
+
+    async def test_text_before_the_language_is_chosen_asks_for_it_again(self, hub, gemini):
+        bot = bot_with()
+        token = await self.setup_form(hub, bot)
+        await opens_link(bot, token, lang=None)
+        bot.send_message.reset_mock()
+        await types(bot, "hello")
+        assert "Choose your language" in bot.send_message.call_args.kwargs["text"]
+        assert sql(hub, "SELECT * FROM join_form_responses") == []
+
+    async def test_someone_elses_language_tap_changes_nothing(self, hub, gemini):
+        bot = bot_with()
+        token = await self.setup_form(hub, bot)
+        await opens_link(bot, token, lang=None)
+        await picks_language(bot, token, "es", user_id=M2)
+        assert sql(hub, "SELECT lang FROM join_form_links") == [(None,)]
+
+    async def test_reopening_the_link_continues_in_the_chosen_language(self, hub, gemini):
+        bot = bot_with()
+        token = await self.setup_form(hub, bot)
+        await opens_link(bot, token, lang="es")
+        await types(bot, "Ana")
+        bot.send_message.reset_mock()
+        replies = await opens_link(bot, token)
+        assert "Sigamos" in replies[0] and "Pregunta 2 de 2" in sent_texts(bot)[-1]
+
+    async def test_a_missing_translation_is_made_on_the_spot(self, hub, gemini):
+        bot = bot_with()
+        token = await self.setup_form(hub, bot)
+        sql(hub, "UPDATE join_form_questions SET translations = NULL")
+        gemini.calls.clear()
+        await opens_link(bot, token, lang="uk")
+        assert [c[2] for c in gemini.calls] == ["uk"]
+        assert "Як тебе звати?" in sent_texts(bot)[-1]
+
+    async def test_when_translating_fails_the_original_is_shown_and_the_api_is_not_hammered(self, hub, gemini):
+        bot = bot_with()
+        token = await self.setup_form(hub, bot)
+        sql(hub, "UPDATE join_form_questions SET translations = NULL")
+        gemini.calls.clear()
+        with patch("translator.translate_texts", new_callable=AsyncMock, side_effect=TranslatorError("down")) as failing:
+            await opens_link(bot, token, lang="uk")
+            assert "Your name?" in sent_texts(bot)[-1] and "Запитання 1 з 2" in sent_texts(bot)[-1]
+            await types(bot, "Оля")
+            assert "Sport?" in sent_texts(bot)[-1]
+            await opens_link(bot, token)                # the same question is asked again: the pause holds, no new request
+            await opens_link(bot, token)
+            assert failing.await_count == 2             # one try per question, then the retry pause holds
+
+    async def test_a_translation_with_the_wrong_number_of_buttons_falls_back_to_the_original(self, hub, gemini):
+        bot = bot_with()
+        token = await self.setup_form(hub, bot)
+        sql(hub, "UPDATE join_form_questions SET translations = ? WHERE question = 'Sport?'", '{"uk": {"q": "Спорт?", "choices": ["а"]}}')
+        await opens_link(bot, token, lang="uk")
+        await types(bot, "Оля")
+        last = bot.send_message.call_args
+        assert "Sport?" in last.kwargs["text"] and [b.text for row in last.kwargs["reply_markup"].inline_keyboard for b in row] == ["football", "tennis", "none"]
+
+    async def test_errors_before_a_language_is_chosen_follow_telegrams_language_code(self, hub, gemini):
+        bot = bot_with()
+        chat, user = person(M2)
+        user.language_code = "es-MX"
+        upd = make_update(chat=chat, user=user, message=make_message(chat=chat, user=user, text="/start jf_nope"))
+        await joinform.begin_form(upd, make_context(bot=bot), "nope")
+        assert "no funciona" in upd.message.reply_text.call_args.args[0]
+
+
+def test_guess_lang_from_telegrams_language_code():
+    from joinform_i18n import guess_lang
+    for code, expected in (("uk", "uk"), ("uk-UA", "uk"), ("es-419", "es"), ("en-GB", "en"), ("ru", "en"), (None, "en")):
+        user = MagicMock(); user.language_code = code
+        assert guess_lang(user) == expected

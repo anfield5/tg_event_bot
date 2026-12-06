@@ -163,7 +163,15 @@ def init_db(db_path: str = DB_PATH):
     """
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
+    _create_schema(cursor)
+    _migrate_schema(cursor)
+    _create_indexes(cursor)
+    conn.commit()
+    conn.close()
 
+
+def _create_schema(cursor):
+    """Renames of old tables (they must precede the CREATEs) and every CREATE TABLE IF NOT EXISTS + seed rows."""
     # Migration: rename legacy 'chat_settings' -> 'main_chat_settings' if the
     # old table exists and the new one doesn't. This MUST run before the
     # CREATE TABLE IF NOT EXISTS below - unlike a same-named-table migration
@@ -526,8 +534,9 @@ def init_db(db_path: str = DB_PATH):
         )
     """)
 
-    # ── Migrations ────────────────────────────────────────────────────────────
 
+def _migrate_schema(cursor):
+    """One-time, idempotent upgrades of a database written by an older version, oldest first."""
     # -2. main_group_users: migrate from the old (chat_id, username)
     # primary key to (chat_id, user_id) - username is not a stable
     # Telegram identity (can be changed, and once released, reused by a
@@ -894,7 +903,7 @@ def init_db(db_path: str = DB_PATH):
     # waitlist. waitlist_data can't answer that: promotion deletes the entry, so a
     # closed event only keeps the people who never got in. Fed by a trigger rather
     # than by the click handlers because entries are appended in several places
-    # (master/child clicks, db.add_to_waitlist, ...) - a trigger sees them all.
+    # (master and child clicks, ...) - a trigger sees them all.
     # It only counts GROWTH of the list (promotions/leaves shrink it, so they never
     # subtract); malformed JSON is ignored rather than failing the UPDATE. Needs
     # SQLite's JSON1 - without it the trigger is simply not created and the waitlist
@@ -966,7 +975,8 @@ def init_db(db_path: str = DB_PATH):
             hub_chat_id TEXT NOT NULL,
             position    INTEGER NOT NULL,
             question    TEXT NOT NULL,
-            choices     TEXT            -- JSON list of the buttons, NULL = a free-text answer
+            choices     TEXT,           -- JSON list of the buttons, NULL = a free-text answer
+            translations TEXT           -- JSON {"uk": {"q": ..., "choices": [...]}, ...}: cached machine translations of this question
         )
     """)
     cursor.execute("""
@@ -978,7 +988,8 @@ def init_db(db_path: str = DB_PATH):
             created_at     TEXT,
             status         TEXT NOT NULL DEFAULT 'new',   -- new | filling | answered | done | revoked
             user_id        TEXT,            -- the one person this link belongs to (set by the first one who opens it)
-            answered_at    TEXT
+            answered_at    TEXT,
+            lang           TEXT             -- the language the person picked (uk / en / es); NULL until they choose
         )
     """)
     cursor.execute("""
@@ -1019,6 +1030,12 @@ def init_db(db_path: str = DB_PATH):
         )
     """)
 
+    # 0a17. The join form became multilingual: a question keeps cached translations, a link remembers the person's language.
+    for table, column in (("join_form_questions", "translations"), ("join_form_links", "lang")):
+        existing = [r[1] for r in cursor.execute(f"PRAGMA table_info({table})").fetchall()]
+        if existing and column not in existing:
+            cursor.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
+
     # 0a15. bot_lock (a table of one row) became the global setting `bot.locked` in bot_settings.
     cursor.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'bot_lock'")
     if cursor.fetchone():
@@ -1056,6 +1073,8 @@ def init_db(db_path: str = DB_PATH):
             except sqlite3.OperationalError:
                 break
 
+
+def _create_indexes(cursor):
     # Indexes for the lookups that are not served by a primary key (CREATE IF NOT EXISTS: safe on an existing database).
     for name, table, columns in (
         ("idx_events_chat",          "events",              "chat_id, event_status"),
@@ -1065,9 +1084,6 @@ def init_db(db_path: str = DB_PATH):
         ("idx_join_links_hub",       "join_form_links",     "hub_chat_id"),
     ):
         cursor.execute(f"CREATE INDEX IF NOT EXISTS {name} ON {table} ({columns})")
-
-    conn.commit()
-    conn.close()
 
 
 def is_bot_locked() -> bool:
@@ -1556,132 +1572,6 @@ def event_headcount(event_id: str, db_path: str = None) -> dict:
         conn.close()
 
 
-def get_event_total_going_headcount(event_id: str, db_path: str = None) -> int:
-    """
-    Total headcount currently counted against an event's total_limit: every
-    person marked going in the main hub (plus their guests, via
-    counters_data) PLUS every person marked going in any child chat's
-    event_users row (plus their own guests column). This is a person-based
-    cap, not a row-count - someone with 3 guests fills 4 spots, matching
-    what -limit is meant to represent (physical capacity), not just a cap
-    on distinct "Going" clicks.
-
-    Used by the capacity check on every "going" click (both master-hub and
-    child-chat) before it's allowed to actually add someone - see
-    event_engine.button_handler.
-    """
-    if db_path is None:
-        db_path = DB_PATH
-    conn = sqlite3.connect(db_path)
-    cursor = conn.cursor()
-    cursor.execute("SELECT going_data, counters_data FROM events WHERE event_id = ?", (event_id,))
-    row = cursor.fetchone()
-    if not row:
-        conn.close()
-        return 0
-    going_data, counters_data = row
-    going_list = json.loads(going_data) if going_data else []
-    counters = json.loads(counters_data) if counters_data else {}
-    main_headcount = len(going_list) + sum(counters.values())
-
-    cursor.execute(
-        "SELECT COALESCE(SUM(1 + guests), 0) FROM event_users WHERE event_id = ? AND status = 'going'",
-        (event_id,),
-    )
-    child_headcount = cursor.fetchone()[0]
-    conn.close()
-    return main_headcount + child_headcount
-
-
-def add_to_waitlist(event_id: str, chat_id: str, chat_name: str, username: str, user_id: str, db_path: str = None):
-    """
-    Appends one entry to an event's waitlist_data (a single event-wide JSON
-    list; each entry carries its own chat_id/chat_name so rendering can
-    filter to "this chat only" in a post, or show everyone with "from
-    <chat_name>" in /waitlist - see event_engine.py's rendering and
-    handlers.waitlist_command).
-
-    Does nothing (silently) if this exact user is already waiting in this
-    exact chat, so a double-click can't queue someone twice.
-
-    NOT called by event_engine.button_handler, which inlines this exact
-    logic instead using its own already-open cursor - this function opens
-    its own standalone connection, so calling it from WITHIN
-    button_handler's transaction would risk a nested-connection deadlock.
-    Safe to use standalone (e.g. a future admin command) outside any
-    already-open transaction.
-    """
-    if db_path is None:
-        db_path = DB_PATH
-    conn = sqlite3.connect(db_path)
-    cursor = conn.cursor()
-    cursor.execute("SELECT waitlist_data FROM events WHERE event_id = ?", (event_id,))
-    row = cursor.fetchone()
-    if not row:
-        conn.close()
-        return
-    waitlist = json.loads(row[0]) if row[0] else []
-    already_waiting = any(
-        str(e.get("user_id")) == str(user_id) and str(e.get("chat_id")) == str(chat_id)
-        for e in waitlist
-    )
-    if not already_waiting:
-        waitlist.append({
-            "chat_id": str(chat_id),
-            "chat_name": chat_name,
-            "username": username,
-            "user_id": str(user_id),
-            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        })
-        cursor.execute(
-            "UPDATE events SET waitlist_data = ? WHERE event_id = ?",
-            (json.dumps(waitlist), event_id),
-        )
-        conn.commit()
-    conn.close()
-
-
-def promote_next_from_waitlist(event_id: str, chat_id: str, db_path: str = None):
-    """
-    Removes and returns the OLDEST waitlist entry for THIS SPECIFIC chat_id
-    (FIFO - whoever's been waiting longest in that chat goes first), or
-    None if that chat's waitlist is empty. Only removes the entry from
-    waitlist_data - the caller is responsible for actually adding the
-    promoted person into going_data/event_users, since that differs
-    between the main hub and a child chat.
-
-    NOT called by event_engine.button_handler, which inlines this exact
-    logic instead using its own already-open cursor - see add_to_waitlist's
-    docstring above for why (nested-connection deadlock risk). Safe to use
-    standalone (e.g. a future admin command) outside any already-open
-    transaction.
-    """
-    if db_path is None:
-        db_path = DB_PATH
-    conn = sqlite3.connect(db_path)
-    cursor = conn.cursor()
-    cursor.execute("SELECT waitlist_data FROM events WHERE event_id = ?", (event_id,))
-    row = cursor.fetchone()
-    if not row:
-        conn.close()
-        return None
-    waitlist = json.loads(row[0]) if row[0] else []
-    this_chat_entries = [e for e in waitlist if str(e.get("chat_id")) == str(chat_id)]
-    if not this_chat_entries:
-        conn.close()
-        return None
-    this_chat_entries.sort(key=lambda e: e.get("timestamp", ""))
-    promoted = this_chat_entries[0]
-    waitlist = [e for e in waitlist if e is not promoted]
-    cursor.execute(
-        "UPDATE events SET waitlist_data = ? WHERE event_id = ?",
-        (json.dumps(waitlist), event_id),
-    )
-    conn.commit()
-    conn.close()
-    return promoted
-
-
 def dedupe_waitlist(waitlist: list) -> list:
     """
     Pure function: removes duplicate PERSON entries (same user_id + chat_id,
@@ -1796,15 +1686,6 @@ def is_reopen_active(chat_id: str) -> bool:
 def set_reopen_mode(chat_id: str, active: bool, by_user_id=None) -> None:
     """Switches the mode for one hub, remembering who did it and when."""
     set_setting(chat_id, "reopen", "on" if active else "off", by_user_id)
-
-
-def latest_event_of_hub(chat_id: str):
-    """(event_id, event_status, name) of the hub's most recently CREATED event, or None."""
-    with get_connection() as conn:
-        return conn.execute(
-            "SELECT event_id, event_status, name FROM events WHERE chat_id = ? ORDER BY ROWID DESC LIMIT 1",
-            (str(chat_id),),
-        ).fetchone()
 
 
 def other_active_event(chat_id: str, event_id: str):

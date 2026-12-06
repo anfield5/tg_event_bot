@@ -40,6 +40,7 @@ from who import who_command
 from reopen import reopen_command, reopen_callback_handler
 from hideability import hideability_command
 import joinform
+import geminimodel
 
 
 async def lock_gate(update, context):
@@ -346,6 +347,8 @@ def main():
     app.add_handler(CallbackQueryHandler(deleteevent_callback_handler, pattern="^delev(pick|yes|no)_"))
     app.add_handler(CallbackQueryHandler(reopen_callback_handler, pattern="^reopen_"))
     app.add_handler(CallbackQueryHandler(joinform.choice_callback, pattern="^jfc_"))
+    app.add_handler(CallbackQueryHandler(joinform.language_callback, pattern="^jfl_"))
+    app.add_handler(CallbackQueryHandler(geminimodel.geminimodel_callback, pattern="^gm_"))
     app.add_handler(CallbackQueryHandler(button_handler))
 
     # 2. Chat member join/leave tracking
@@ -392,6 +395,7 @@ def main():
     app.add_handler(CommandHandler("setsub", setsub))
     app.add_handler(CommandHandler("lockbot", lockbot))
     app.add_handler(CommandHandler("version", version_command))
+    app.add_handler(CommandHandler("geminimodel", geminimodel.geminimodel_command))
     app.add_handler(CommandHandler("showtable", showtable))
     app.add_handler(CommandHandler("updatefeature", updatefeature))
     app.add_handler(CommandHandler("setsheet", setsheet))

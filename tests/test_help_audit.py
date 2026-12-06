@@ -122,7 +122,7 @@ class TestHelpAudit:
     async def test_owner_screen_keeps_dm_only_commands_apart_from_the_rest(self, db_path):
         text = _plain((await _gather(OWNER))["owner"])
         header = text.index("also work inside a group")
-        for dm_only in ("/setsub", "/lockbot", "/allgroups", "/allchannels", "/updatefeature", "/showtable", "/version"):
+        for dm_only in ("/setsub", "/lockbot", "/allgroups", "/allchannels", "/updatefeature", "/showtable", "/version", "/geminimodel"):
             assert text.index(dm_only) < header, dm_only
         for anywhere in ("/stats", "/deleteevent", "/reopen"):
             assert text.index(anywhere) > header, anywhere

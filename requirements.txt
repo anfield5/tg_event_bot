@@ -1,4 +1,5 @@
 python-telegram-bot==20.3
+httpx~=0.24.0  # also required by python-telegram-bot; used directly by translator.py
 gspread==5.10.0
 gspread-asyncio==1.9.0
 oauth2client==4.1.3

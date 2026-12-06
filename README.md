@@ -63,13 +63,13 @@ zone are chosen to minimize crossing lines.
 >   `Users` row it is the only evidence left. Entries are dropped once the sheet has them; the stored
 >   time is the first detection, so a retry writes identical dates (no duplicate log rows).
 > - `actions_outbox` holds the `Actions`-tab rows waiting to be written to the Google Sheet (`actions_log.py`): a click queues its row here and a background task appends the rows of a burst in one go, then deletes them. A failed write is retried; a restart picks up what was waiting.
-> - `join_form_questions`, `join_form_links` and `join_form_responses` belong to the join form (`joinform.py`, PRO feature `join_form`): the hub's questions (up to 4, free text or buttons), the one-time links to the form (`status` new -> filling -> answered -> done, `user_id` = the one person the link belongs to) and one row per answer. With a bound sheet the answers also go to a `JoinForm` tab (columns = the question texts).
+> - `join_form_questions`, `join_form_links` and `join_form_responses` belong to the join form (`joinform.py`, PRO feature `join_form`): the hub's questions (up to 4, free text or buttons; `translations` caches their machine translations into the other two languages as JSON), the one-time links to the form (`status` new -> filling -> answered -> done, `user_id` = the one person the link belongs to, `lang` = the language the person picked: uk / en / es) and one row per answer - always in the question's SOURCE language. With a bound sheet the answers also go to a `JoinForm` tab (columns = the question texts).
 > - `bot_settings` holds every setting the owners switch, in ONE table (`scope`, `key`, `value`, who and when) - a new
 >   setting is a new key, not a new table. `scope` is a hub's chat id, or `*` for a setting that is the same for every
 >   group. It is separate from `all_groups` because a hub's row there is deleted when the bot leaves the group, and the
 >   settings must outlive that. Keys: `reopen` (`on`/`off`: the owner-controlled 🔓 Reopen button), `hideability`
 >   (`on`/`off`: whether `/hideability` has made the lists of the hub's event posts collapsible - the folding itself
->   lives on each viewer's screen, nothing about it is stored) and `hideability.<list>` (`show`/`hide`, scope `*`: how
+>   lives on each viewer's screen, nothing about it is stored) and `joinform.lang` (`uk`/`en`/`es`: the language the hub's join form is written in) and `gemini.model` (scope `*`: the Gemini model that translates the join form, changed with `/geminimodel`; `set_by`/`set_at` say who and when; until it is set the built-in default is used) and `hideability.<list>` (`show`/`hide`, scope `*`: how
 >   each of the six foldable lists STARTS - `going`, `notgoing`, `waitlist`, `sharedgoing`, `sharednotgoing`,
 >   `sharedwaitlist`; set with `/hideability -g show` etc.; a list without a row has the built-in default, Going shown
 >   and everything else hidden). Databases from before it had the tables `reopen_mode`, `hideability_mode` and

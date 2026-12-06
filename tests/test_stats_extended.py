@@ -161,13 +161,6 @@ class TestWaitlistJoinTrigger:
         self._set(db_path, '[{"user_id": "1"}]')
         assert self._joined(db_path) == 1
 
-    def test_the_projects_own_waitlist_functions_feed_it(self, db_path):
-        _event(db_path, "e1", status=0)
-        db_module.add_to_waitlist("e1", HUB, "Hub", "alice", "1", db_path=db_path)
-        db_module.add_to_waitlist("e1", HUB, "Hub", "bob", "2", db_path=db_path)
-        db_module.promote_next_from_waitlist("e1", HUB, db_path=db_path)
-        assert self._joined(db_path) == 2
-
     def test_unrelated_updates_do_not_touch_the_counter(self, db_path):
         _event(db_path, "e1", status=0)
         _sql(db_path, "UPDATE events SET name = 'renamed', event_status = 1 WHERE event_id = 'e1'")

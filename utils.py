@@ -37,6 +37,7 @@ COMMAND_DESTINATION_TYPE = {
     "start":          3,
     "lockbot":        3,
     "version":        3,
+    "geminimodel":    3,
     "allgroups":      3,
     "allchannels":    3,
     "updatefeature":  3,

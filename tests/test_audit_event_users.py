@@ -1,5 +1,4 @@
 """scripts/audit_event_users.py - the read-only reconciliation of event_users, the Sheet tabs and (opt-in) the posts."""
-import json
 import sqlite3
 import sys
 from contextlib import ExitStack

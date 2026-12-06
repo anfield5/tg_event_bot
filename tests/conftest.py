@@ -17,7 +17,6 @@ import sys
 import os
 import sqlite3
 import pytest
-from unittest.mock import patch
 
 # ---------------------------------------------------------------------------
 # Make the project root importable without installing the package
