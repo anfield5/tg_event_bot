@@ -11,6 +11,7 @@ language (uk / en / es).
 """
 import json
 import os
+import re
 
 import httpx
 
@@ -18,12 +19,18 @@ from db import GLOBAL_SCOPE, get_setting, set_setting
 
 API_ROOT = "https://generativelanguage.googleapis.com/v1beta"
 MODEL_KEY = "gemini.model"
-DEFAULT_MODEL = "gemini-2.5-flash"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"      # Google describes it as the cheap model for translation; the owners may pick another with /geminimodel
 TIMEOUT = 20.0
 MAX_TRANSLATED_LEN = 400          # a translation longer than this is refused (the original is shown instead)
 LANGUAGE_NAMES = {"uk": "Ukrainian", "en": "English", "es": "Spanish"}
-# model ids that can generate text but are not what a translation needs
-_NOT_FOR_TEXT = ("embedding", "tts", "image", "live", "audio", "robotics", "computer-use", "aqa")
+# The model list offered to owners. The API does not say which models have a free tier, so this is a RULE, not a lookup:
+# only the cheap, free-tier families - Flash and Flash-Lite - and only their plain stable ids (gemini-3.5-flash). That leaves out
+# by itself every Pro model, every preview / experimental build, dated snapshots (-001, -0827), "-latest" aliases, and the
+# embedding / speech / image / live variants. A model without a free quota answers the test request in /geminimodel with an
+# error, so it is never saved. Only the newest versions of each family are shown.
+_LISTABLE = re.compile(r"^gemini-(\d+(?:\.\d+)?)-(flash-lite|flash)$")
+VERSIONS_SHOWN_PER_FAMILY = 3
+_UNSTABLE = ("preview", "exp")                 # never accepted, not even when typed by name
 
 
 class TranslatorError(Exception):
@@ -80,8 +87,27 @@ async def _request(method: str, path: str, *, params=None, body=None) -> dict:
         raise TranslatorError("Gemini sent something that is not JSON") from None
 
 
+def is_stable(model_id: str) -> bool:
+    """False for preview / experimental builds: they change without notice and have stricter limits."""
+    return not any(word in model_id.lower() for word in _UNSTABLE)
+
+
+def _newest_free_families(ids: list) -> list:
+    """Applies the rule above to a list of model ids -> [{"id": ...}], newest version first (Flash before Flash-Lite)."""
+    by_family = {}
+    for model_id in set(ids):
+        m = _LISTABLE.match(model_id)
+        if m:
+            by_family.setdefault(m.group(2), []).append((tuple(int(x) for x in m.group(1).split(".")), model_id))
+    keep = []
+    for family, versions in by_family.items():
+        for version, model_id in sorted(versions, reverse=True)[:VERSIONS_SHOWN_PER_FAMILY]:
+            keep.append((version, family == "flash", model_id))
+    return [{"id": model_id} for _v, _f, model_id in sorted(keep, reverse=True)]
+
+
 async def list_models() -> list:
-    """The text models this key can use right now: [{"id": "gemini-2.5-flash", "name": "Gemini 2.5 Flash"}], newest ids first."""
+    """The models to offer owners right now: [{"id": "gemini-3.5-flash"}], see _LISTABLE for what is (not) included."""
     found, token = [], None
     for _ in range(5):                                           # a few pages are plenty
         params = {"pageSize": 100}
@@ -89,14 +115,12 @@ async def list_models() -> list:
             params["pageToken"] = token
         data = await _request("GET", "/models", params=params)
         for m in data.get("models", []):
-            model_id = str(m.get("name", "")).removeprefix("models/")
-            if (model_id.startswith("gemini") and "generateContent" in m.get("supportedGenerationMethods", [])
-                    and not any(bad in model_id for bad in _NOT_FOR_TEXT)):
-                found.append({"id": model_id, "name": m.get("displayName") or model_id})
+            if "generateContent" in m.get("supportedGenerationMethods", []):
+                found.append(str(m.get("name", "")).removeprefix("models/"))
         token = data.get("nextPageToken")
         if not token:
             break
-    return sorted(found, key=lambda m: m["id"], reverse=True)
+    return _newest_free_families(found)
 
 
 async def check_model(model: str) -> None:

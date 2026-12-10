@@ -150,7 +150,7 @@ Setup takes about 30-45 minutes the first time. Have the Hub's and Child's ids a
 | 89 | M1 | Hub | click **More about Flags** | Flags expand | |
 | 90 | M1 | Hub | click **Utility** | Lists `/start`, `/status`, `/stats`, `/setsheet` (the Hub is PRO) | |
 | 91 | M1 | Hub | click **Event Lifecycle** | Buttons are marked "admin or event creator" | |
-| 92 | O | DM | `/help -o` | Owner screen: DM-only commands (incl. `/version`) apart from "also work inside a group" (`/stats -o`, `/deleteevent`) | |
+| 92 | O | DM | `/help -o` | Owner menu with 4 category buttons (Access & Subscriptions, Features & Data, Translation & Version, Also work in a group); each opens its commands with a Back button; flags toggle in the first two | |
 
 ### Phase 8 - DM group switch and a FREE hub (4 actions)
 
@@ -185,7 +185,7 @@ Run in the container, one hub at a time. None of them is run with `--apply` here
 |---|---|---|---|---|---|
 | 103 | A | Hub | `/joinform lang en`, `/joinform add "Name?"`, `/joinform add "Sport?" football;tennis;none`, `/joinform preview es`, then `/joinlink <child alias>` | The questions are said to be written in English; each add reports the Ukrainian and Spanish translations (🌐 Translated into ...); the Spanish preview shows translated questions and buttons in a friendly tone; the reply is a `t.me/<bot>?start=jf_...` link and says the person will be invited to Child (PRO feature `join_form`; a FREE hub gets the upgrade message instead) | |
 | 104 | M1 | DM with the bot | open the link, pick **🇪🇸 Español**, answer "Name?" in text and tap a button for "Sport?" | The language buttons come first; then one question at a time **in Spanish**, then "¡Gracias! Tus respuestas están guardadas" with a one-time invitation to Child; a second person opening the same link is told it was taken; the Hub sheet's `JoinForm` tab has M1's row with the answers in **English** (the source language: the button answer is `tennis`, not `tenis`) | |
-| 105 | O | DM | `/geminimodel` | The current model (with who chose it, or "the built-in default"), whether `GEMINI_API_KEY` is set, the models available now as buttons with the current one ticked, and a **Keep ...** button | |
+| 105 | O | DM | `/geminimodel` | The current model (with who chose it, or "the built-in default"), whether `GEMINI_API_KEY` is set, the newest stable Flash / Flash-Lite models as buttons (no preview) with the current one ticked, and a **Keep ...** button | |
 | 106 | O | DM | tap **Keep ...** (or another model, which is tested before it is saved) | "Kept <model>." and the model is unchanged (a model that fails its test request is not saved); A and a group chat get no answer / "only works in a DM" | |
 
 ## What the tour proves

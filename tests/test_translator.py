@@ -87,21 +87,34 @@ class TestRequests:
 
 
 class TestListModels:
-    async def test_only_text_models_that_can_generate_content_newest_first(self, monkeypatch):
+    def _page(self, *ids):
+        return [{"name": f"models/{i}", "supportedGenerationMethods": ["generateContent"]} for i in ids]
+
+    async def test_only_the_newest_stable_flash_and_flash_lite_models_are_offered(self, monkeypatch):
         pages = {
-            None: {"models": [
-                {"name": "models/gemini-2.5-flash", "displayName": "Gemini 2.5 Flash", "supportedGenerationMethods": ["generateContent"]},
-                {"name": "models/gemini-embedding-001", "supportedGenerationMethods": ["embedContent"]},
-                {"name": "models/gemini-2.5-flash-preview-tts", "supportedGenerationMethods": ["generateContent"]},
-                {"name": "models/text-bison", "supportedGenerationMethods": ["generateContent"]},
-            ], "nextPageToken": "p2"},
-            "p2": {"models": [
-                {"name": "models/gemini-3-pro", "supportedGenerationMethods": ["generateContent", "countTokens"]},
-                {"name": "models/gemini-live-x", "supportedGenerationMethods": ["generateContent"]},
-            ]},
+            None: {"models": self._page(
+                "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.5-pro", "gemini-3.1-pro-preview", "gemini-3.5-flash-preview-09-2026",
+                "gemini-2.5-flash-preview-tts", "gemini-2.0-flash-exp", "gemini-2.0-flash-001", "gemini-flash-latest", "text-bison",
+                "gemini-3.5-flash-live", "gemini-3.5-flash-image") + [
+                {"name": "models/gemini-embedding-001", "supportedGenerationMethods": ["embedContent"]}], "nextPageToken": "p2"},
+            "p2": {"models": self._page("gemini-3.1-flash", "gemini-3.0-flash", "gemini-2.5-flash", "gemini-2.0-flash",
+                                        "gemini-3.1-flash-lite", "gemini-2.5-flash-lite")},
         }
         serve(monkeypatch, lambda r: httpx.Response(200, json=pages[r.url.params.get("pageToken")]))
-        assert [m["id"] for m in await translator.list_models()] == ["gemini-3-pro", "gemini-2.5-flash"]
+        # Flash: 3.5, 3.1, 3.0 (2.5 and 2.0 are older than the newest three); Flash-Lite: 3.5, 3.1, 2.5. Newest first, Flash before Flash-Lite.
+        assert [m["id"] for m in await translator.list_models()] == [
+            "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash", "gemini-3.1-flash-lite", "gemini-3.0-flash", "gemini-2.5-flash-lite"]
+
+    async def test_a_model_that_cannot_generate_text_is_not_offered(self, monkeypatch):
+        serve(monkeypatch, lambda r: httpx.Response(200, json={"models": [
+            {"name": "models/gemini-3.5-flash", "supportedGenerationMethods": ["embedContent"]}]}))
+        assert await translator.list_models() == []
+
+    def test_preview_and_experimental_names_are_unstable(self):
+        for bad in ("gemini-3.5-flash-preview", "gemini-2.0-flash-exp", "gemini-3.1-PRO-Preview"):
+            assert not translator.is_stable(bad)
+        for good in ("gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-2.5-pro"):
+            assert translator.is_stable(good)
 
 
 class TestTranslationShape:

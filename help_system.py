@@ -258,60 +258,107 @@ def _build_main_help_text(has_event_limit: bool = False, expanded: bool = False,
     return text
 
 
-def _build_owner_help_text(expanded: bool = False) -> str:
-    """
-    Single toggle for the whole screen (not a per-command accordion) -
-    expanding shows BOTH updatefeature's and allgroups' flag details at
-    once, matching every other /help screen's "always exactly one
-    toggle, shows every flagged command's details together" behavior.
-    """
-    allgroups_detail = "\\-pro \\- filters the list to PRO\\-tier groups only\n" if expanded else ""
-    updatefeature_detail = _updatefeature_flags_detail_text() if expanded else ""
-    return (
-        "🔑 *Owner\\-Only Commands*\n"
-        "Only work from a DM with the bot \\- running any of them inside a group is rejected\\.\n\n"
-        "/setsub \\[chat\\_id\\] on \\[days\\] \\- Activate/extend PRO for a group\n"
-        "/setsub \\[chat\\_id\\] off \\- Deactivate PRO for a group immediately\n"
-        "/lockbot on\\|off \\- Global emergency switch \\- `on` blocks every command "
-        "and button click from anyone except owners \\(they get an explicit notice, not silence\\)\\. "
-        "Going/Not Going/ADD/Drop/ALL on an already\\-posted event still work for everyone\\.\n"
-        "/allgroups \\[\\-pro\\] \\- List every group the bot is in, 10 at a time\n"
-        f"{allgroups_detail}"
-        "/allchannels \\- List every channel the bot is in, 10 at a time\n"
-        "/updatefeature \\[feature\\_key\\] \\[\\-minlevel free\\|pro\\|owner\\] \\[\\-limit N\\] "
-        "\\- Change a feature's tier and/or its usage limit\\. At least one of the two flags is required\\.\n"
-        f"{updatefeature_detail}{chr(10) if expanded else ''}"
-        "/showtable \\[table\\_name\\] \\[sheet\\_name\\] \\- Dumps `SELECT * FROM table_name` into the "
-        "named tab of EventBot\\_Config \\(must already exist there\\)\\.\n"
-        "/geminimodel \\[model\\] \\- Choose the Gemini model that translates the join form: no argument lists the models "
-        "available right now as buttons \\(or keep the current one\\); a name switches to it after a test request\\.\n"
-        "/version \\- Show the running bot version, when it started \\(and the uptime\\), and the Python / python\\-telegram\\-bot versions\n"
-        "\n🌐 *Owner\\-only, but they also work inside a group*\n"
-        "/stats \\-o\\|\\-owner \\- Bot\\-wide report: groups/channels the bot is in \\(with/without admin rights\\), "
-        "FREE/PRO split, PRO expiries, growth and churn, activity and top commands/groups\\.\n"
-        "/deleteevent \\[name or id\\] \\- Permanently delete one event: database, Google Sheet rows and its "
-        "posts, after a confirmation\\. No argument lists the latest events; or pass part of the name or the event ID\\. "
-        "Open it to others later with /updatefeature deleteevent \\-minlevel pro\\|free\\.\n"
-        "/reopen \\[on\\|off\\|name or id\\] \\- Switch the 🔓 Reopen buttons on or off under the group's recent closed or "
-        "canceled events; pressing one \\(owners only\\) puts that event back to open \\- any of them, but only one event "
-        "can be open at a time\\. With a name or an event ID it reopens that event right away\\. No argument shows the "
-        "current state\\.\n"
-        "/hideability \\[on\\|off\\] \\- Make the lists of the group's event posts \\(Going, Not Going, Waitlist\\) collapsible "
-        "with a tap, on your own screen\\. Off brings back plain posts\\. No argument shows the current state and how "
-        "each list starts\\. Bot owners can set how each list starts, the same for every group: "
-        "/hideability \\-g\\|\\-ng\\|\\-w\\|\\-sg\\|\\-sng\\|\\-sw show\\|hide "
-        "\\(Going, Not Going, Waitlist; the s\\.\\.\\. ones are the lists of shared posts\\)\\. By default Going "
-        "starts open, the rest folded\\."
-    )
+OWNER_HELP_CATEGORIES = (
+    ("access", "🔐 Access & Subscriptions"),
+    ("features", "⚙️ Features & Data"),
+    ("tools", "🤖 Translation & Version"),
+    ("group", "🌐 Also work in a group"),
+)
 
 
-def _build_owner_help_keyboard(expanded: bool = False) -> InlineKeyboardMarkup:
-    """One toggle for the whole screen, always the topmost button."""
-    toggle_button = InlineKeyboardButton(
-        "🔼 Hide Flags" if expanded else "🔽 MORE about Flags",
-        callback_data="help_owner_collapse" if expanded else "help_owner_expand",
-    )
-    return InlineKeyboardMarkup([[toggle_button]])
+def _build_owner_help_text(category: str | None = None, expanded: bool = False) -> str:
+    """
+    category=None -> the short owner menu (the buttons carry the content);
+    otherwise the text of one category. `expanded` shows the flag details of
+    the category's commands (only "access" and "features" have any).
+    """
+    if category is None:
+        return (
+            "🔑 *Owner\\-Only Commands*\n"
+            "Pick a category\\. Everything except the last one only works from a DM with the bot \\- "
+            "running it inside a group is rejected\\."
+        )
+    if category == "access":
+        allgroups_detail = "\\-pro \\- filters the list to PRO\\-tier groups only\n" if expanded else ""
+        return (
+            "🔐 *Access & Subscriptions* \\(DM only\\)\n\n"
+            "/setsub \\[chat\\_id\\] on \\[days\\] \\- Activate/extend PRO for a group\n"
+            "/setsub \\[chat\\_id\\] off \\- Deactivate PRO for a group immediately\n"
+            "/lockbot on\\|off \\- Global emergency switch \\- `on` blocks every command "
+            "and button click from anyone except owners \\(they get an explicit notice, not silence\\)\\. "
+            "Going/Not Going/ADD/Drop/ALL on an already\\-posted event still work for everyone\\.\n"
+            "/allgroups \\[\\-pro\\] \\- List every group the bot is in, 10 at a time\n"
+            f"{allgroups_detail}"
+            "/allchannels \\- List every channel the bot is in, 10 at a time"
+        )
+    if category == "features":
+        updatefeature_detail = _updatefeature_flags_detail_text() if expanded else ""
+        return (
+            "⚙️ *Features & Data* \\(DM only\\)\n\n"
+            "/updatefeature \\[feature\\_key\\] \\[\\-minlevel free\\|pro\\|owner\\] \\[\\-limit N\\] "
+            "\\- Change a feature's tier and/or its usage limit\\. At least one of the two flags is required\\.\n"
+            f"{updatefeature_detail}{chr(10) if expanded else ''}"
+            "/showtable \\[table\\_name\\] \\[sheet\\_name\\] \\- Dumps `SELECT * FROM table_name` into the "
+            "named tab of EventBot\\_Config \\(must already exist there\\)\\."
+        )
+    if category == "tools":
+        return (
+            "🤖 *Translation & Version* \\(DM only\\)\n\n"
+            "/geminimodel \\[model\\] \\- Choose the Gemini model that translates the join form\\. No argument lists the newest free\\-tier models "
+            "\\(Flash and Flash\\-Lite, no preview builds\\) as buttons, or keep the current one; a model name switches to it after a test request\\.\n"
+            "/version \\- Show the running bot version, when it started \\(and the uptime\\), and the Python / python\\-telegram\\-bot versions"
+        )
+    if category == "group":
+        return (
+            "🌐 *Owner\\-only, but they also work inside a group*\n\n"
+            "/stats \\-o\\|\\-owner \\- Bot\\-wide report: groups/channels the bot is in \\(with/without admin rights\\), "
+            "FREE/PRO split, PRO expiries, growth and churn, activity and top commands/groups\\.\n"
+            "/deleteevent \\[name or id\\] \\- Permanently delete one event: database, Google Sheet rows and its "
+            "posts, after a confirmation\\. No argument lists the latest events; or pass part of the name or the event ID\\. "
+            "Open it to others later with /updatefeature deleteevent \\-minlevel pro\\|free\\.\n"
+            "/reopen \\[on\\|off\\|name or id\\] \\- Switch the 🔓 Reopen buttons on or off under the group's recent closed or "
+            "canceled events; pressing one \\(owners only\\) puts that event back to open \\- any of them, but only one event "
+            "can be open at a time\\. With a name or an event ID it reopens that event right away\\. No argument shows the "
+            "current state\\.\n"
+            "/hideability \\[on\\|off\\] \\- Make the lists of the group's event posts \\(Going, Not Going, Waitlist\\) collapsible "
+            "with a tap, on your own screen\\. Off brings back plain posts\\. No argument shows the current state and how "
+            "each list starts\\. Bot owners can set how each list starts, the same for every group: "
+            "/hideability \\-g\\|\\-ng\\|\\-w\\|\\-sg\\|\\-sng\\|\\-sw show\\|hide "
+            "\\(Going, Not Going, Waitlist; the s\\.\\.\\. ones are the lists of shared posts\\)\\. By default Going "
+            "starts open, the rest folded\\."
+        )
+    raise ValueError(f"unknown owner help category: {category}")
+
+
+_OWNER_CATEGORIES_WITH_FLAGS = ("access", "features")
+
+
+def _build_owner_help_keyboard(category: str | None = None, expanded: bool = False) -> InlineKeyboardMarkup:
+    """Menu: one button per category. Category: flags toggle (if it has flags) + Back to the menu."""
+    if category is None:
+        return InlineKeyboardMarkup([[InlineKeyboardButton(label, callback_data=f"help_owner_{key}")]
+                                     for key, label in OWNER_HELP_CATEGORIES])
+    rows = []
+    if category in _OWNER_CATEGORIES_WITH_FLAGS:
+        rows.append([InlineKeyboardButton(
+            "🔼 Hide Flags" if expanded else "🔽 MORE about Flags",
+            callback_data=f"help_owner_{category}_{'less' if expanded else 'more'}",
+        )])
+    rows.append([InlineKeyboardButton("⬅️ Back", callback_data="help_owner_menu")])
+    return InlineKeyboardMarkup(rows)
+
+
+def _parse_owner_callback(data: str):
+    """'help_owner_menu' -> (None, False); 'help_owner_access_more' -> ('access', True); else None."""
+    if data == "help_owner_menu":
+        return (None, False)
+    name = data[len("help_owner_"):]
+    expanded = name.endswith("_more")
+    if expanded or name.endswith("_less"):
+        name = name[:-5]
+    if name in dict(OWNER_HELP_CATEGORIES):
+        return (name, expanded)
+    return None
 
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -370,15 +417,16 @@ async def help_callback_handler(update: Update, context: ContextTypes.DEFAULT_TY
         await query.edit_message_text(new_text, parse_mode="MarkdownV2", reply_markup=new_keyboard)
         return
 
-    if query.data in ("help_owner_expand", "help_owner_collapse"):
+    owner_target = _parse_owner_callback(query.data) if query.data.startswith("help_owner_") else None
+    if owner_target is not None:
         if update.effective_user.id not in OWNER_USER_IDS:
             await query.answer("This section is owner-only.", show_alert=True)
             return
-        expanded = query.data == "help_owner_expand"
+        category, expanded = owner_target
         await query.edit_message_text(
-            _build_owner_help_text(expanded),
+            _build_owner_help_text(category, expanded),
             parse_mode="MarkdownV2",
-            reply_markup=_build_owner_help_keyboard(expanded),
+            reply_markup=_build_owner_help_keyboard(category, expanded),
         )
         return
 

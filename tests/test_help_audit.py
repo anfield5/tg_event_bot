@@ -63,7 +63,9 @@ async def _gather(user_id, chat_id=-100):
             if query.edit_message_text.called:
                 texts[key] = query.edit_message_text.call_args.args[0]
         texts["main-expanded"] = help_system._build_main_help_text(True, True, True)
-        texts["owner-expanded"] = help_system._build_owner_help_text(expanded=True)
+        for cat, _label in help_system.OWNER_HELP_CATEGORIES:
+            texts[f"owner-{cat}"] = help_system._build_owner_help_text(cat)
+            texts[f"owner-{cat}-expanded"] = help_system._build_owner_help_text(cat, expanded=True)
     return texts
 
 
@@ -120,12 +122,23 @@ class TestHelpAudit:
         assert text.count("admin or event creator") == 6
 
     async def test_owner_screen_keeps_dm_only_commands_apart_from_the_rest(self, db_path):
-        text = _plain((await _gather(OWNER))["owner"])
-        header = text.index("also work inside a group")
+        texts = await _gather(OWNER)
+        group = _plain(texts["owner-group"])
+        dm_only_text = "".join(_plain(texts[f"owner-{c}"]) for c in ("access", "features", "tools"))
+        assert "also work inside a group" in group
         for dm_only in ("/setsub", "/lockbot", "/allgroups", "/allchannels", "/updatefeature", "/showtable", "/version", "/geminimodel"):
-            assert text.index(dm_only) < header, dm_only
-        for anywhere in ("/stats", "/deleteevent", "/reopen"):
-            assert text.index(anywhere) > header, anywhere
+            assert re.search(rf"^{dm_only}\b", dm_only_text, re.M), dm_only
+            assert not re.search(rf"^{dm_only}\b", group, re.M), dm_only
+        for anywhere in ("/stats", "/deleteevent", "/reopen", "/hideability"):
+            assert re.search(rf"^{anywhere}\b", group, re.M), anywhere
+            assert not re.search(rf"^{anywhere}\b", dm_only_text, re.M), anywhere
+
+    async def test_owner_menu_is_short_and_has_a_button_per_category(self, db_path):
+        menu = (await _gather(OWNER))["owner"]
+        assert len(menu) < 400
+        kb = help_system._build_owner_help_keyboard()
+        assert [b.callback_data for row in kb.inline_keyboard for b in row] == [
+            f"help_owner_{c}" for c, _ in help_system.OWNER_HELP_CATEGORIES]
 
     async def test_utility_documents_start_and_hides_features_the_hub_lacks(self, db_path):
         _make_pro(db_path)

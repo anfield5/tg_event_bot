@@ -63,9 +63,8 @@ class TestVersionCommand:
 
 class TestVersionIsDocumentedAndRegistered:
     def test_owner_help_lists_it(self):
-        text = help_system._build_owner_help_text()
-        assert "/version" in text
-        assert text.index("/version") < text.index("/stats")
+        assert "/version" in help_system._build_owner_help_text("tools")
+        assert "/version" not in help_system._build_owner_help_text("group")
 
     def test_command_is_registered(self):
         source = Path("main.py").read_text(encoding="utf-8")

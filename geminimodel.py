@@ -1,10 +1,12 @@
 """
 /geminimodel - owners choose which Gemini model translates the join form.
 
-  /geminimodel            shows the current model and the models the API offers right now, as buttons (plus "keep the current one")
+  /geminimodel            shows the current model and the models on offer right now, as buttons (plus "keep the current one"):
+                          the newest stable Flash / Flash-Lite models (the free-tier families) - no Pro, no preview or experimental builds
   /geminimodel <model>    switches to that model by name
 
-A model is only saved after it has answered a real (tiny) request, so a typo or a retired model can never replace a working one.
+A model is only saved after it has answered a real (tiny) request, so a typo, a retired model or one without a free quota can never
+replace a working one. Preview / experimental builds are refused even when typed.
 The choice lives in bot_settings (scope `*`, key `gemini.model`, with who and when); see translator.py. Owner-only and DM-only.
 """
 import re
@@ -35,6 +37,8 @@ async def switch_model(model: str, by_user_id) -> str:
     current = translator.get_model()
     if not _MODEL_ID.match(model or ""):
         return f"{ICON_WARNING} '{model}' is not a model name. Kept {current}."
+    if not translator.is_stable(model):
+        return f"{ICON_WARNING} {model} is a preview / experimental build - those change without notice. Kept {current}."
     if model == current:
         return f"Already using {current}."
     try:
@@ -78,7 +82,7 @@ async def geminimodel_command(update: Update, context: ContextTypes.DEFAULT_TYPE
     names = {m["id"] for m in models}
     note = "" if current in names else f"\n{ICON_WARNING} The current model is not in the list any more - pick another one."
     more = f"\n(showing the first {MAX_BUTTONS} of {len(models)})" if len(models) > MAX_BUTTONS else ""
-    await reply(f"{_current_text()}{note}\n\nModels available now - tap one to switch, or keep the current one:{more}",
+    await reply(f"{_current_text()}{note}\n\nFree-tier models available now (newest Flash / Flash-Lite, no preview) - tap one to switch, or keep the current one:{more}",
                 reply_markup=_keyboard(models, current))
 
 

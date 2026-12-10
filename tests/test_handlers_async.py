@@ -2169,7 +2169,10 @@ class TestHelpOwnerFlag:
             await handlers.help_command(upd, ctx)
 
             reply = msg.reply_text.call_args.args[0]
-            assert "/setsub" in reply
+            assert "Owner" in reply and "/setsub" not in reply, "the first screen is only the menu"
+            kb = msg.reply_text.call_args.kwargs["reply_markup"]
+            assert "/setsub" in help_system._build_owner_help_text("access")
+            assert len(kb.inline_keyboard) == len(help_system.OWNER_HELP_CATEGORIES)
 
     async def test_non_owner_gets_regular_help(self, db_path):
         with patch("subscription.OWNER_USER_IDS", {555}), patch("help_system.OWNER_USER_IDS", {555}):
@@ -9646,7 +9649,7 @@ class TestHelpAuditFindings:
 
             await help_system.help_command(upd, ctx)
 
-            text = msg.reply_text.call_args.args[0]
+            text = "".join(help_system._build_owner_help_text(c) for c, _ in help_system.OWNER_HELP_CATEGORIES)
             for cmd in ["/setsub", "/allgroups", "/allchannels", "/updatefeature"]:
                 assert cmd in text
 
@@ -10479,49 +10482,52 @@ class TestOwnerHelpSingleToggle:
 
             assert msg.reply_text.call_args.kwargs.get("reply_markup") is not None
 
-    async def test_expanding_shows_both_details_together(self, db_path):
+    async def _click(self, data, user_id=1):
+        chat = make_chat(chat_id=-1)
+        msg = make_message(chat=chat)
+        query = MagicMock()
+        query.data = data
+        query.message = msg
+        query.answer = AsyncMock()
+        query.edit_message_text = AsyncMock()
+        upd = make_update(chat=chat, user=make_user(user_id=user_id), message=msg)
+        upd.callback_query = query
+        await help_system.help_callback_handler(upd, make_context())
+        return query
+
+    async def test_expanding_a_category_shows_its_flag_details(self, db_path):
         with patch("help_system.OWNER_USER_IDS", [1]):
-            chat = make_chat(chat_id=-1)
-            user = make_user(user_id=1)
-            msg = make_message(chat=chat)
-            query = MagicMock()
-            query.data = "help_owner_expand"
-            query.message = msg
-            query.answer = AsyncMock()
-            query.edit_message_text = AsyncMock()
-            upd = make_update(chat=chat, user=user, message=msg)
-            upd.callback_query = query
-
-            await help_system.help_callback_handler(upd, make_context())
-
+            query = await self._click("help_owner_access_more")
             text = query.edit_message_text.call_args.args[0]
-            assert "the minimum tier required to use this feature" in text
             assert "filters the list to PRO\\-tier groups only" in text
             keyboard = query.edit_message_text.call_args.kwargs.get("reply_markup")
-            # Exactly one toggle button, not two separate ones
-            assert len(keyboard.inline_keyboard) == 1
             assert "Hide Flags" in keyboard.inline_keyboard[0][0].text
+            assert keyboard.inline_keyboard[-1][0].callback_data == "help_owner_menu"
 
-    async def test_collapse_hides_both_details(self, db_path):
+            query = await self._click("help_owner_features_more")
+            assert "the minimum tier required to use this feature" in query.edit_message_text.call_args.args[0]
+
+    async def test_collapse_hides_the_details(self, db_path):
         with patch("help_system.OWNER_USER_IDS", [1]):
-            chat = make_chat(chat_id=-1)
-            user = make_user(user_id=1)
-            msg = make_message(chat=chat)
-            query = MagicMock()
-            query.data = "help_owner_collapse"
-            query.message = msg
-            query.answer = AsyncMock()
-            query.edit_message_text = AsyncMock()
-            upd = make_update(chat=chat, user=user, message=msg)
-            upd.callback_query = query
-
-            await help_system.help_callback_handler(upd, make_context())
-
+            query = await self._click("help_owner_features_less")
             text = query.edit_message_text.call_args.args[0]
             assert "the minimum tier required to use this feature" not in text
-            assert "filters the list to PRO\\-tier groups only" not in text
             keyboard = query.edit_message_text.call_args.kwargs.get("reply_markup")
             assert "MORE about Flags" in keyboard.inline_keyboard[0][0].text
+
+    async def test_category_without_flags_has_only_a_back_button(self, db_path):
+        with patch("help_system.OWNER_USER_IDS", [1]):
+            query = await self._click("help_owner_tools")
+            assert "/geminimodel" in query.edit_message_text.call_args.args[0]
+            rows = query.edit_message_text.call_args.kwargs["reply_markup"].inline_keyboard
+            assert [r[0].callback_data for r in rows] == ["help_owner_menu"]
+
+    async def test_back_returns_to_the_category_menu(self, db_path):
+        with patch("help_system.OWNER_USER_IDS", [1]):
+            query = await self._click("help_owner_menu")
+            assert query.edit_message_text.call_args.args[0] == help_system._build_owner_help_text()
+            rows = query.edit_message_text.call_args.kwargs["reply_markup"].inline_keyboard
+            assert len(rows) == len(help_system.OWNER_HELP_CATEGORIES)
 
     async def test_non_owner_blocked_from_toggle(self, db_path):
         with patch("help_system.OWNER_USER_IDS", [1]):
@@ -10529,7 +10535,7 @@ class TestOwnerHelpSingleToggle:
             user = make_user(user_id=999)  # not in OWNER_USER_IDS
             msg = make_message(chat=chat)
             query = MagicMock()
-            query.data = "help_owner_expand"
+            query.data = "help_owner_access"
             query.message = msg
             query.answer = AsyncMock()
             query.edit_message_text = AsyncMock()
@@ -11471,19 +11477,20 @@ class TestOwnerHelpMentionsLockbotAndDmOnly:
     work anywhere would be actively misleading."""
 
     def test_lockbot_is_listed(self):
-        text = help_system._build_owner_help_text()
+        text = help_system._build_owner_help_text("access")
         assert "/lockbot on\\|off" in text
 
     def test_dm_only_requirement_is_mentioned(self):
         text = help_system._build_owner_help_text()
-        assert "only work from a dm" in text.lower()
+        assert "only works from a dm" in text.lower()
+        assert "dm only" in help_system._build_owner_help_text("access").lower()
 
     def test_lockbot_describes_current_notification_and_voting_exemption(self):
         """Item 4 (help audit): the old wording said the bot 'ignores'
         non-owners while locked, which is stale - it now sends an
         explicit notice, and Going/Not Going/ADD/Drop/ALL still work
         for everyone on an already-posted event."""
-        text = help_system._build_owner_help_text()
+        text = help_system._build_owner_help_text("access")
         assert "explicit notice, not silence" in text
         assert "Going/Not Going/ADD/Drop/ALL" in text
 
