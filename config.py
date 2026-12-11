@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # Bumped manually on each meaningful release; also used as the git tag.
-BOT_VERSION = "4.13.1"
+BOT_VERSION = "4.13.2"
 
 # Moment this process started - what /version reports as "Started" / uptime.
 STARTED_AT = time.time()
@@ -92,6 +92,6 @@ ICON_CLOCK          = "🕐"   # event date/time display
 ICON_NOTIFY         = "🔔"
 ICON_CLEAN          = "🧹"   # /refreshusers removal summary
 ICON_ADMIN_ONLY     = "⛔️"
-ICON_GLOBE          = "🌍"   # /refreshusersall global sync section
+ICON_GLOBE          = "🌍"   # /refreshusers -all global sync section
 ICON_PREMIUM        = "⚡"   # marks premium-only features (e.g. Aliases/Monitoring on /help)
 ICON_TOTAL          = "🌐"   # marks the "Total Going" line in event posts

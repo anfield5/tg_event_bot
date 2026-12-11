@@ -118,7 +118,7 @@ async def addmonitor(update: Update, context: ContextTypes.DEFAULT_TYPE, overrid
         # raw user-typed target_chat_id (which could be a @username,
         # especially common for channels with public usernames). Storing
         # a non-numeric value here would silently break every downstream
-        # int(chat_id) call, most notably /refreshusersall's per-monitor
+        # int(chat_id) call, most notably /refreshusers -all's per-monitor
         # loop, which would then quietly skip that chat entirely.
         with get_connection() as conn:
             cursor = conn.cursor()

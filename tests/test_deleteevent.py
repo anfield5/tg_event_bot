@@ -437,7 +437,5 @@ class TestHelpMentions:
 
     def test_owner_help_lists_commands_that_also_work_in_groups_under_their_own_header(self, seeded_db):
         import help_system
-        group = help_system._build_owner_help_text("group")
-        assert "also work inside a group" in group
-        assert "/stats" in group and "/deleteevent" in group
-        assert "/version" not in group, "DM-only commands live in their own categories"
+        data = help_system._build_owner_help_text("data")
+        assert "🌐 /deleteevent" in data and "🔒 /allgroups" in data

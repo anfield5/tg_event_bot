@@ -62,7 +62,7 @@ async def open_spreadsheet(sheet_id, _retries=4, _retry_delay=2.0):
     account not found") - a documented, sometimes-transient error (server
     clock skew or a flaky token refresh, not always a genuinely revoked
     credential) that otherwise surfaces as a confusing, unrecoverable
-    "Failed" partway through a bulk operation like /refreshusersall, for
+    "Failed" partway through a bulk operation like /refreshusers -all, for
     what may just be a one-off hiccup. Strengthened from a single 1.5s
     retry after a real report where that still exhausted every attempt
     with server clock sync and the fix's own deployment both confirmed
@@ -251,7 +251,7 @@ async def sync_users_sheet(chat_id, current_members: list, sheet_owner_chat_id=N
     `stats` - optional dict; when given it is filled with {"joined": n, "left": m}: how many people this call put into
     the Users tab as new members (a new row, or LEFT -> MEMBER for someone who came back) and how many it marked as LEFT
     (including leavers the sheet had never heard of). Only what was really written is counted: when the presence log
-    could not be written nobody is flipped, so "left" stays 0 until the retry. /refreshusersall -d prints it.
+    could not be written nobody is flipped, so "left" stays 0 until the retry. /refreshusers -all -d prints it.
 
     Returns None when this hub has no sheet at all (nothing to do), True when
     everything was written, and False when something couldn't be (details in

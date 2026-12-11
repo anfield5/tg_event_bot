@@ -50,7 +50,7 @@ Setup takes about 30-45 minutes the first time. Have the Hub's and Child's ids a
 | 14 | A | Hub | `/setalias <child_id> kids` | Alias saved | |
 | 15 | A | Hub | `/listaliases` | `kids` is listed | |
 | 16 | A | Hub | `/listmonitors` | Child is listed | |
-| 17 | A | Hub | `/refreshusersall` | "Synced" line for Hub and Child; the Hub sheet's `Users` tab lists the members as `MEMBER` | |
+| 17 | A | Hub | `/refreshusers -all` | "Synced" line for Hub and Child; the Hub sheet's `Users` tab lists the members as `MEMBER` | |
 | 18 | A | Hub | `/adduser <M2 user_id>` | M2 added to the tracked list | |
 | 19 | A | Hub | `/updateuser @M2 -p` | M2 is now passive | |
 | 20 | A | Hub | `/listusers` | "Tracked Users (N)", active before passive | |
@@ -136,7 +136,7 @@ Setup takes about 30-45 minutes the first time. Have the Hub's and Child's ids a
 |---|---|---|---|---|---|
 | 81 | M1 | Child | leave the group | - | |
 | 82 | M2 | Telegram | change your own first name (add a letter; change it back afterwards) | - | |
-| 83 | A | Hub | `/refreshusersall` | "Synced: <Child> (-1)"; in the Hub sheet M1 / Child is `LEFT` and one `UserPresenceLog` row appears; M2's row for the Hub has the new `FIRST_NAME` and the earlier "First Last" in `ARCHIVED_FULL_NAME` (column J - its header appears by itself) | |
+| 83 | A | Hub | `/refreshusers -all` | "Synced: <Child> (-1)"; in the Hub sheet M1 / Child is `LEFT` and one `UserPresenceLog` row appears; M2's row for the Hub has the new `FIRST_NAME` and the earlier "First Last" in `ARCHIVED_FULL_NAME` (column J - its header appears by itself) | |
 | 84 | A | Hub | `/who 3 -l` | M1 is listed under `kids` with the time the refresh noticed | |
 | 85 | A | Hub | `/who 3 -l -c main` | "No one left in the last 3 h" - M1 left the Child, not the main group | |
 | 86 | A | Hub | `/removemonitor <child_id>` | Removed | |
@@ -150,7 +150,7 @@ Setup takes about 30-45 minutes the first time. Have the Hub's and Child's ids a
 | 89 | M1 | Hub | click **More about Flags** | Flags expand | |
 | 90 | M1 | Hub | click **Utility** | Lists `/start`, `/status`, `/stats`, `/setsheet` (the Hub is PRO) | |
 | 91 | M1 | Hub | click **Event Lifecycle** | Buttons are marked "admin or event creator" | |
-| 92 | O | DM | `/help -o` | Owner menu with 4 category buttons (Access & Subscriptions, Features & Data, Translation & Version, Also work in a group); each opens its commands with a Back button; flags toggle in the first two | |
+| 92 | O | DM | `/help -o` | Owner menu: 4 buttons, two to a row (⚙️ Bot settings, 🔑 Access, 🗂 Data, 🧰 Utility); each opens its commands (🔒 = DM only, 🌐 = also in a group) with ⬅️ Back; flags toggle in Access and Data | |
 
 ### Phase 8 - DM group switch and a FREE hub (4 actions)
 
@@ -211,7 +211,7 @@ Also untouched: the `--apply` mode of `repair_event_users.py`, `fix_eventusers_i
 
 ## Time estimate
 
-The figure is computed from the steps: a command takes ~20 s including reading the answer (~60 s for the slow ones that talk to Sheets: `/setsheet`, `/showtable`, `/refreshusers`, `/refreshusersall`), a button click ~12 s, a manual Telegram operation ~45 s, a script run in the container ~60 s, the restart ~100 s, reading a sheet ~160 s, plus ~6 s each time you switch account, plus 20 % for notes and screenshots. The first-run figure multiplies that by 1.6. If one person has to log in and out of the four accounts instead of keeping them open side by side, add about 15 minutes.
+The figure is computed from the steps: a command takes ~20 s including reading the answer (~60 s for the slow ones that talk to Sheets: `/setsheet`, `/showtable`, `/refreshusers`, `/refreshusers -all`), a button click ~12 s, a manual Telegram operation ~45 s, a script run in the container ~60 s, the restart ~100 s, reading a sheet ~160 s, plus ~6 s each time you switch account, plus 20 % for notes and screenshots. The first-run figure multiplies that by 1.6. If one person has to log in and out of the four accounts instead of keeping them open side by side, add about 15 minutes.
 
 ## Result
 

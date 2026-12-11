@@ -554,8 +554,8 @@ class TestAroundIt:
             assert await main.lock_gate(update_from(OWNER), make_context()) is None
 
     async def test_the_owner_screen_documents_it_with_the_commands_that_work_in_groups(self, db_path):
-        text = plain((await _gather(OWNER))["owner-group"])
-        assert text.index("also work inside a group") < text.index("/reopen")
+        text = plain((await _gather(OWNER))["owner-settings"])
+        assert "🌐 /reopen" in text
 
     async def test_the_lifecycle_help_points_owners_at_it_and_nobody_else(self, db_path):
         assert "/reopen on" in plain((await _gather(OWNER))["help_lifecycle"])

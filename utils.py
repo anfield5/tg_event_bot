@@ -45,7 +45,7 @@ COMMAND_DESTINATION_TYPE = {
     "setsheet":       3,
     "showtable":      3,
     # Everything else not listed here is Type 1 (the default) - e.g.
-    # adduser, updateuser, listusers, refreshusers, refreshusersall,
+    # adduser, updateuser, listusers, refreshusers,
     # help, waitlist, userid, chatid, setalias, removealias,
     # listaliases, addmonitor, removemonitor, listmonitors, status,
     # stats, who.

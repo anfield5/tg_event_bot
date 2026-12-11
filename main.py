@@ -18,7 +18,7 @@ from handlers import (
     help_command, help_callback_handler, help_back_handler, upgrade_info_callback_handler, userid, chatid,
     newevent, deleteevent, deleteevent_callback_handler, editevent,
     notify,
-    updateuser, listusers, refreshusers, refreshusersall, adduser,
+    updateuser, listusers, refreshusers, adduser,
     shareevent, waitlist_command,
     setalias, removealias, listalias,
     addmonitor, removemonitor, listmonitors,
@@ -376,7 +376,6 @@ def main():
     app.add_handler(CommandHandler("updateuser",   updateuser))
     app.add_handler(CommandHandler("listusers",    listusers))
     app.add_handler(CommandHandler("refreshusers", refreshusers))
-    app.add_handler(CommandHandler("refreshusersall", refreshusersall))
     app.add_handler(CommandHandler("adduser",      adduser))
     app.add_handler(CommandHandler("shareevent",   shareevent))
     app.add_handler(CommandHandler("waitlist",     waitlist_command))

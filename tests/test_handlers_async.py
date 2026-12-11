@@ -1934,7 +1934,7 @@ class TestRefreshusersall:
         upd  = make_update(chat=chat, message=msg)
         ctx  = make_context(bot=bot, args=[])
 
-        await handlers.refreshusersall(upd, ctx)
+        await handlers.refresh_all_chats(upd, ctx)
 
         reply = msg.reply_text.call_args.args[0]
         assert "PRO" in reply
@@ -1959,7 +1959,7 @@ class TestRefreshusersall:
         ctx  = make_context(bot=bot, args=[])
 
         with patch("handlers.sync_users_sheet", new_callable=AsyncMock):
-            await handlers.refreshusersall(upd, ctx)
+            await handlers.refresh_all_chats(upd, ctx)
 
         reply = msg.reply_text.call_args.args[0]
         assert "The Hub" in reply
@@ -1973,7 +1973,7 @@ class TestRefreshusersall:
         upd  = make_update(chat=chat, message=msg)
         ctx  = make_context(bot=bot, args=[])
 
-        await handlers.refreshusersall(upd, ctx)
+        await handlers.refresh_all_chats(upd, ctx)
 
         assert "⛔️" in msg.reply_text.call_args.args[0]
 
@@ -2008,7 +2008,7 @@ class TestRefreshusersall:
         fake_ss = FakeSpreadsheet()
         with patch("sheets.get_sheet_for_chat", new_callable=AsyncMock), \
              patch("sheets.open_spreadsheet", new_callable=AsyncMock, return_value=fake_ss):
-            await handlers.refreshusersall(upd, ctx)
+            await handlers.refresh_all_chats(upd, ctx)
 
         conn2 = sqlite3.connect(db_path)
         row = conn2.execute("SELECT username FROM main_group_users WHERE chat_id='-200' AND user_id='555'").fetchone()
@@ -2035,7 +2035,7 @@ class TestRefreshusersall:
         fake_ss = FakeSpreadsheet()
         with patch("sheets.get_sheet_for_chat", new_callable=AsyncMock), \
              patch("sheets.open_spreadsheet", new_callable=AsyncMock, return_value=fake_ss):
-            await handlers.refreshusersall(upd, ctx)
+            await handlers.refresh_all_chats(upd, ctx)
 
         reply = msg.reply_text.call_args.args[0]
         assert "Downtown" in reply
@@ -2070,7 +2070,7 @@ class TestRefreshusersall:
         fake_ss = FakeSpreadsheet()
         with patch("sheets.get_sheet_for_chat", new_callable=AsyncMock), \
              patch("sheets.open_spreadsheet", new_callable=AsyncMock, return_value=fake_ss):
-            await handlers.refreshusersall(upd, ctx)
+            await handlers.refresh_all_chats(upd, ctx)
 
         assert msg.reply_text.call_count == 2, "expected one progress message + one final report"
         first_call_text = msg.reply_text.call_args_list[0].args[0]
@@ -2172,7 +2172,7 @@ class TestHelpOwnerFlag:
             assert "Owner" in reply and "/setsub" not in reply, "the first screen is only the menu"
             kb = msg.reply_text.call_args.kwargs["reply_markup"]
             assert "/setsub" in help_system._build_owner_help_text("access")
-            assert len(kb.inline_keyboard) == len(help_system.OWNER_HELP_CATEGORIES)
+            assert sum(len(r) for r in kb.inline_keyboard) == len(help_system.OWNER_HELP_CATEGORIES)
 
     async def test_non_owner_gets_regular_help(self, db_path):
         with patch("subscription.OWNER_USER_IDS", {555}), patch("help_system.OWNER_USER_IDS", {555}):
@@ -5888,7 +5888,7 @@ class TestChildChatClickTracksUserForSheetsSync:
             sync_calls.append((cid, members))
 
         with patch("handlers.sync_users_sheet", side_effect=fake_sync):
-            await handlers.refreshusersall(upd2, ctx2)
+            await handlers.refresh_all_chats(upd2, ctx2)
 
         # The hub itself is now always processed too, alongside the
         # monitored child - so 2 sync calls, not 1.
@@ -6248,7 +6248,7 @@ class TestRefreshusersallCoversHubItself:
             sync_calls.append((cid, [m[1] for m in members], sheet_owner_chat_id))
 
         with patch("handlers.sync_users_sheet", side_effect=fake_sync):
-            await handlers.refreshusersall(upd, ctx)
+            await handlers.refresh_all_chats(upd, ctx)
 
         reply = msg.reply_text.call_args.args[0]
         assert "Real Hub Name" in reply
@@ -6411,7 +6411,7 @@ class TestDeduplicatedProTierChecks:
         upd = make_update(chat=chat, user=user, message=msg)
         ctx = make_context(bot=bot, args=[])
 
-        await handlers.refreshusersall(upd, ctx)
+        await handlers.refresh_all_chats(upd, ctx)
 
         text = msg.reply_text.call_args.args[0]
         assert "PRO" in text
@@ -6447,7 +6447,7 @@ class TestDeduplicatedProTierChecks:
         # failure mode reaching the outer handler.
         with patch("handlers.sync_users_sheet", new_callable=AsyncMock,
                    side_effect=Exception("invalid_grant: Invalid grant: account not found")):
-            await handlers.refreshusersall(upd, ctx)
+            await handlers.refresh_all_chats(upd, ctx)
 
         final_call = msg.reply_text.call_args_list[-1]
         text = final_call.args[0] if final_call.args else final_call.kwargs.get("text", "")
@@ -9619,7 +9619,7 @@ class TestHelpAuditFindings:
     /help -a, /waitlist, /setsheet, /stats, every newevent/editevent/
     shareevent flag) was already correctly documented."""
 
-    async def test_refreshusersall_has_its_own_help_line(self, db_path):
+    async def test_refreshusers_all_has_its_own_help_line(self, db_path):
         insert_premium(db_path, chat_id="-1")
         chat = make_chat(chat_id=-1)
         user = make_user(user_id=1)
@@ -9636,7 +9636,7 @@ class TestHelpAuditFindings:
         await help_system.help_callback_handler(upd, ctx)
 
         text = query.edit_message_text.call_args.args[0]
-        assert "/refreshusersall \\[\\-d\\] \\- Sync user list" in text
+        assert "/refreshusers \\-all \\[\\-d\\] \\- Sync user list" in text
         assert "Chatname: joined N, left M" in text, "the -d option is explained"
 
     async def test_owner_help_documents_all_four_owner_commands(self, db_path):
@@ -10497,19 +10497,19 @@ class TestOwnerHelpSingleToggle:
 
     async def test_expanding_a_category_shows_its_flag_details(self, db_path):
         with patch("help_system.OWNER_USER_IDS", [1]):
-            query = await self._click("help_owner_access_more")
+            query = await self._click("help_owner_data_more")
             text = query.edit_message_text.call_args.args[0]
             assert "filters the list to PRO\\-tier groups only" in text
             keyboard = query.edit_message_text.call_args.kwargs.get("reply_markup")
             assert "Hide Flags" in keyboard.inline_keyboard[0][0].text
             assert keyboard.inline_keyboard[-1][0].callback_data == "help_owner_menu"
 
-            query = await self._click("help_owner_features_more")
+            query = await self._click("help_owner_access_more")
             assert "the minimum tier required to use this feature" in query.edit_message_text.call_args.args[0]
 
     async def test_collapse_hides_the_details(self, db_path):
         with patch("help_system.OWNER_USER_IDS", [1]):
-            query = await self._click("help_owner_features_less")
+            query = await self._click("help_owner_access_less")
             text = query.edit_message_text.call_args.args[0]
             assert "the minimum tier required to use this feature" not in text
             keyboard = query.edit_message_text.call_args.kwargs.get("reply_markup")
@@ -10517,7 +10517,7 @@ class TestOwnerHelpSingleToggle:
 
     async def test_category_without_flags_has_only_a_back_button(self, db_path):
         with patch("help_system.OWNER_USER_IDS", [1]):
-            query = await self._click("help_owner_tools")
+            query = await self._click("help_owner_utility")
             assert "/geminimodel" in query.edit_message_text.call_args.args[0]
             rows = query.edit_message_text.call_args.kwargs["reply_markup"].inline_keyboard
             assert [r[0].callback_data for r in rows] == ["help_owner_menu"]
@@ -10527,7 +10527,7 @@ class TestOwnerHelpSingleToggle:
             query = await self._click("help_owner_menu")
             assert query.edit_message_text.call_args.args[0] == help_system._build_owner_help_text()
             rows = query.edit_message_text.call_args.kwargs["reply_markup"].inline_keyboard
-            assert len(rows) == len(help_system.OWNER_HELP_CATEGORIES)
+            assert sum(len(r) for r in rows) == len(help_system.OWNER_HELP_CATEGORIES)
 
     async def test_non_owner_blocked_from_toggle(self, db_path):
         with patch("help_system.OWNER_USER_IDS", [1]):
@@ -11477,20 +11477,20 @@ class TestOwnerHelpMentionsLockbotAndDmOnly:
     work anywhere would be actively misleading."""
 
     def test_lockbot_is_listed(self):
-        text = help_system._build_owner_help_text("access")
+        text = help_system._build_owner_help_text("settings")
         assert "/lockbot on\\|off" in text
 
     def test_dm_only_requirement_is_mentioned(self):
         text = help_system._build_owner_help_text()
         assert "only works from a dm" in text.lower()
-        assert "dm only" in help_system._build_owner_help_text("access").lower()
+        assert "🔒 /lockbot" in help_system._build_owner_help_text("settings")
 
     def test_lockbot_describes_current_notification_and_voting_exemption(self):
         """Item 4 (help audit): the old wording said the bot 'ignores'
         non-owners while locked, which is stale - it now sends an
         explicit notice, and Going/Not Going/ADD/Drop/ALL still work
         for everyone on an already-posted event."""
-        text = help_system._build_owner_help_text("access")
+        text = help_system._build_owner_help_text("settings")
         assert "explicit notice, not silence" in text
         assert "Going/Not Going/ADD/Drop/ALL" in text
 

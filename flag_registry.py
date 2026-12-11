@@ -206,7 +206,7 @@ FLAGS = {
         "default": None,
         "description": "Report every chat on its own line as Chatname: joined N, left M - what the Users tab got in this run - plus a total",
         "gated_by_feature": None,
-        "used_in": ["refreshusersall"],
+        "used_in": ["refreshusers"],
     },
     "hideability_going": {
         "names": ["-g", "-going"],
@@ -314,7 +314,7 @@ COMMANDS = {
     "updateuser":    {"label": "/updateuser",    "owner_only": False},
     "listusers":     {"label": "/listusers",     "owner_only": False},
     "who":           {"label": "/who",           "owner_only": False},
-    "refreshusersall": {"label": "/refreshusersall", "owner_only": False},
+    "refreshusers":  {"label": "/refreshusers -all", "owner_only": False},
     "hideability":   {"label": "/hideability",   "owner_only": False},
     "updatefeature": {"label": "/updatefeature", "owner_only": True},
     "allgroups":     {"label": "/allgroups",     "owner_only": True},

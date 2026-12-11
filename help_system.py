@@ -259,85 +259,88 @@ def _build_main_help_text(has_event_limit: bool = False, expanded: bool = False,
 
 
 OWNER_HELP_CATEGORIES = (
-    ("access", "🔐 Access & Subscriptions"),
-    ("features", "⚙️ Features & Data"),
-    ("tools", "🤖 Translation & Version"),
-    ("group", "🌐 Also work in a group"),
+    ("settings", "⚙️ Bot settings"),
+    ("access", "🔑 Access"),
+    ("data", "🗂 Data"),
+    ("utility", "🧰 Utility"),
 )
+_DM = "🔒"        # works only from a DM with the bot
+_ANYWHERE = "🌐"  # works inside a group too
 
 
 def _build_owner_help_text(category: str | None = None, expanded: bool = False) -> str:
     """
     category=None -> the short owner menu (the buttons carry the content);
     otherwise the text of one category. `expanded` shows the flag details of
-    the category's commands (only "access" and "features" have any).
+    the category's commands (only "access" and "data" have any).
     """
     if category is None:
         return (
             "🔑 *Owner\\-Only Commands*\n"
-            "Pick a category\\. Everything except the last one only works from a DM with the bot \\- "
-            "running it inside a group is rejected\\."
+            "Pick a category\\.\n"
+            f"{_DM} only works from a DM with the bot \\(inside a group it is rejected\\)\n"
+            f"{_ANYWHERE} also works inside a group"
         )
-    if category == "access":
-        allgroups_detail = "\\-pro \\- filters the list to PRO\\-tier groups only\n" if expanded else ""
+    if category == "settings":
         return (
-            "🔐 *Access & Subscriptions* \\(DM only\\)\n\n"
-            "/setsub \\[chat\\_id\\] on \\[days\\] \\- Activate/extend PRO for a group\n"
-            "/setsub \\[chat\\_id\\] off \\- Deactivate PRO for a group immediately\n"
-            "/lockbot on\\|off \\- Global emergency switch \\- `on` blocks every command "
+            "⚙️ *Bot settings*\n\n"
+            f"{_DM} /lockbot on\\|off \\- Global emergency switch \\- `on` blocks every command "
             "and button click from anyone except owners \\(they get an explicit notice, not silence\\)\\. "
             "Going/Not Going/ADD/Drop/ALL on an already\\-posted event still work for everyone\\.\n"
-            "/allgroups \\[\\-pro\\] \\- List every group the bot is in, 10 at a time\n"
-            f"{allgroups_detail}"
-            "/allchannels \\- List every channel the bot is in, 10 at a time"
-        )
-    if category == "features":
-        updatefeature_detail = _updatefeature_flags_detail_text() if expanded else ""
-        return (
-            "⚙️ *Features & Data* \\(DM only\\)\n\n"
-            "/updatefeature \\[feature\\_key\\] \\[\\-minlevel free\\|pro\\|owner\\] \\[\\-limit N\\] "
-            "\\- Change a feature's tier and/or its usage limit\\. At least one of the two flags is required\\.\n"
-            f"{updatefeature_detail}{chr(10) if expanded else ''}"
-            "/showtable \\[table\\_name\\] \\[sheet\\_name\\] \\- Dumps `SELECT * FROM table_name` into the "
-            "named tab of EventBot\\_Config \\(must already exist there\\)\\."
-        )
-    if category == "tools":
-        return (
-            "🤖 *Translation & Version* \\(DM only\\)\n\n"
-            "/geminimodel \\[model\\] \\- Choose the Gemini model that translates the join form\\. No argument lists the newest free\\-tier models "
-            "\\(Flash and Flash\\-Lite, no preview builds\\) as buttons, or keep the current one; a model name switches to it after a test request\\.\n"
-            "/version \\- Show the running bot version, when it started \\(and the uptime\\), and the Python / python\\-telegram\\-bot versions"
-        )
-    if category == "group":
-        return (
-            "🌐 *Owner\\-only, but they also work inside a group*\n\n"
-            "/stats \\-o\\|\\-owner \\- Bot\\-wide report: groups/channels the bot is in \\(with/without admin rights\\), "
-            "FREE/PRO split, PRO expiries, growth and churn, activity and top commands/groups\\.\n"
-            "/deleteevent \\[name or id\\] \\- Permanently delete one event: database, Google Sheet rows and its "
-            "posts, after a confirmation\\. No argument lists the latest events; or pass part of the name or the event ID\\. "
-            "Open it to others later with /updatefeature deleteevent \\-minlevel pro\\|free\\.\n"
-            "/reopen \\[on\\|off\\|name or id\\] \\- Switch the 🔓 Reopen buttons on or off under the group's recent closed or "
+            f"{_ANYWHERE} /reopen \\[on\\|off\\|name or id\\] \\- Switch the 🔓 Reopen buttons on or off under the group's recent closed or "
             "canceled events; pressing one \\(owners only\\) puts that event back to open \\- any of them, but only one event "
             "can be open at a time\\. With a name or an event ID it reopens that event right away\\. No argument shows the "
             "current state\\.\n"
-            "/hideability \\[on\\|off\\] \\- Make the lists of the group's event posts \\(Going, Not Going, Waitlist\\) collapsible "
+            f"{_ANYWHERE} /hideability \\[on\\|off\\] \\- Make the lists of the group's event posts \\(Going, Not Going, Waitlist\\) collapsible "
             "with a tap, on your own screen\\. Off brings back plain posts\\. No argument shows the current state and how "
             "each list starts\\. Bot owners can set how each list starts, the same for every group: "
             "/hideability \\-g\\|\\-ng\\|\\-w\\|\\-sg\\|\\-sng\\|\\-sw show\\|hide "
             "\\(Going, Not Going, Waitlist; the s\\.\\.\\. ones are the lists of shared posts\\)\\. By default Going "
             "starts open, the rest folded\\."
         )
+    if category == "access":
+        updatefeature_detail = _updatefeature_flags_detail_text() if expanded else ""
+        return (
+            "🔑 *Access*\n\n"
+            f"{_DM} /setsub \\[chat\\_id\\] on \\[days\\] \\- Activate/extend PRO for a group\n"
+            f"{_DM} /setsub \\[chat\\_id\\] off \\- Deactivate PRO for a group immediately\n"
+            f"{_DM} /updatefeature \\[feature\\_key\\] \\[\\-minlevel free\\|pro\\|owner\\] \\[\\-limit N\\] "
+            "\\- Change a feature's tier and/or its usage limit\\. At least one of the two flags is required\\.\n"
+            f"{updatefeature_detail}"
+        ).rstrip("\n")
+    if category == "data":
+        allgroups_detail = "\\-pro \\- filters the list to PRO\\-tier groups only\n" if expanded else ""
+        return (
+            "🗂 *Data*\n\n"
+            f"{_DM} /allgroups \\[\\-pro\\] \\- List every group the bot is in, 10 at a time\n"
+            f"{allgroups_detail}"
+            f"{_DM} /allchannels \\- List every channel the bot is in, 10 at a time\n"
+            f"{_DM} /showtable \\[table\\_name\\] \\[sheet\\_name\\] \\- Dumps `SELECT * FROM table_name` into the "
+            "named tab of EventBot\\_Config \\(must already exist there\\)\\.\n"
+            f"{_ANYWHERE} /deleteevent \\[name or id\\] \\- Permanently delete one event: database, Google Sheet rows and its "
+            "posts, after a confirmation\\. No argument lists the latest events; or pass part of the name or the event ID\\. "
+            "Open it to others later with /updatefeature deleteevent \\-minlevel pro\\|free\\."
+        )
+    if category == "utility":
+        return (
+            "🧰 *Utility*\n\n"
+            f"{_ANYWHERE} /stats \\-o\\|\\-owner \\- Bot\\-wide report: groups/channels the bot is in \\(with/without admin rights\\), "
+            "FREE/PRO split, PRO expiries, growth and churn, activity and top commands/groups\\.\n"
+            f"{_DM} /geminimodel \\[model\\] \\- Choose the Gemini model that translates the join form\\. No argument lists the newest free\\-tier models "
+            "\\(Flash and Flash\\-Lite, no preview builds\\) as buttons, or keep the current one; a model name switches to it after a test request\\.\n"
+            f"{_DM} /version \\- Show the running bot version, when it started \\(and the uptime\\), and the Python / python\\-telegram\\-bot versions"
+        )
     raise ValueError(f"unknown owner help category: {category}")
 
 
-_OWNER_CATEGORIES_WITH_FLAGS = ("access", "features")
+_OWNER_CATEGORIES_WITH_FLAGS = ("access", "data")
 
 
 def _build_owner_help_keyboard(category: str | None = None, expanded: bool = False) -> InlineKeyboardMarkup:
-    """Menu: one button per category. Category: flags toggle (if it has flags) + Back to the menu."""
+    """Menu: the category buttons, two to a row. Category: flags toggle (if it has flags) + Back to the menu."""
     if category is None:
-        return InlineKeyboardMarkup([[InlineKeyboardButton(label, callback_data=f"help_owner_{key}")]
-                                     for key, label in OWNER_HELP_CATEGORIES])
+        buttons = [InlineKeyboardButton(label, callback_data=f"help_owner_{key}") for key, label in OWNER_HELP_CATEGORIES]
+        return InlineKeyboardMarkup([buttons[i:i + 2] for i in range(0, len(buttons), 2)])
     rows = []
     if category in _OWNER_CATEGORIES_WITH_FLAGS:
         rows.append([InlineKeyboardButton(
@@ -494,7 +497,8 @@ async def help_callback_handler(update: Update, context: ContextTypes.DEFAULT_TY
                 "one\\-time invitation to that chat\\. /joinlink list shows the latest links, /joinlink revoke token cancels an unused one\\.\n"
                 if feature_available(hub_chat_id_for_limits, update.effective_user.id, "join_form") else ""
             )
-            + "/refreshusers \\- Sync user list, Google Sheets, and remove unverifiable users for THIS group"
+            + "/refreshusers \\[\\-all \\[\\-d\\]\\] \\- Sync user list, Google Sheets, and remove unverifiable users for THIS group; "
+            "\\-all also covers every monitored chat under it \\(PRO, see Monitoring\\)"
         ),
         "help_utility": (
             "🔧 *Utility Commands*\n\n"
@@ -537,11 +541,11 @@ async def help_callback_handler(update: Update, context: ContextTypes.DEFAULT_TY
             "/addmonitor \\[chat\\_id\\] \\- Add group/channel to monitor list\n"
             "/removemonitor \\[chat\\_id\\] \\- Remove from monitor list\n"
             "/listmonitors \\- Show all monitored groups/channels\n"
-            "/refreshusersall \\[\\-d\\] \\- Sync user list for THIS group PLUS every monitored child under it in one go "
+            "/refreshusers \\-all \\[\\-d\\] \\- Sync user list for THIS group PLUS every monitored child under it in one go "
             "\\(heavier/slower than plain /refreshusers, since it touches every monitored chat\\)\\. "
             "\\-d \\(\\-detailed\\) reports every chat as Chatname: joined N, left M\n\n"
             "Monitored chats are tracked for user presence \\(everyone who leaves is logged in the Sheet's UserPresenceLog\\) "
-            "and can be synced with /refreshusersall\\. If a chat can't be fully synced the reply says so and the next refresh retries it\\."
+            "and can be synced with /refreshusers \\-all\\. If a chat can't be fully synced the reply says so and the next refresh retries it\\."
             + (
                 " To see who left them use /who \\[hours\\] \\-l\\."
                 if feature_available(hub_chat_id_for_limits, update.effective_user.id, "who") else ""

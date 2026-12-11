@@ -1267,7 +1267,7 @@ async def adduser(update: Update, context: ContextTypes.DEFAULT_TYPE, override_c
     --chat_id / --monitor are how this feeds a monitored child group or
     channel's entry in main_group_users (there's no other way to populate
     it for a chat the bot doesn't otherwise see button clicks/messages in -
-    see /refreshusersall, which reads exactly these rows per monitor
+    see /refreshusers -all, which reads exactly these rows per monitor
     chat_id to sync the Google Sheets Users tab for that place).
     --monitor is just a friendlier alternative to --chat_id: it resolves a
     chat_name already registered via /addmonitor instead of requiring the
@@ -1479,7 +1479,7 @@ async def refreshusers(update: Update, context: ContextTypes.DEFAULT_TYPE, overr
         free tier, since sheets are premium-only).
 
     To sync ALL monitored groups/channels in one go instead of just this
-    one, see /refreshusersall.
+    one, use /refreshusers -all [-d].
 
     On the "adding missing members" side: the Telegram Bot API has no
     endpoint that lists every regular member of a group (only admins, via
@@ -1493,6 +1493,23 @@ async def refreshusers(update: Update, context: ContextTypes.DEFAULT_TYPE, overr
     user_id, not a @username, so there's no way to ever confirm they're
     still here.
     """
+    # /refreshusers -all [-d]: this group PLUS every monitored chat under it (refresh_all_chats below).
+    given = list(context.args or [])
+    if any(a.lower() == "-all" for a in given):
+        context.args = [a for a in given if a.lower() != "-all"]
+        chat_id = await resolve_hub_chat_id(update, context, "refreshusers", override_chat_id)
+        if chat_id is None:
+            return
+        await refresh_all_chats(update, context, chat_id)
+        return
+    if given:
+        await update.message.reply_text(
+            f"{ICON_WARNING} Unknown option: {escape_markdown(given[0])}\nUse /refreshusers for this group or "
+            f"/refreshusers \\-all \\[\\-d\\] to include every monitored chat\\.",
+            parse_mode="MarkdownV2",
+        )
+        return
+
     chat_id = await resolve_hub_chat_id(update, context, "refreshusers", override_chat_id)
     if chat_id is None:
         return
@@ -1668,36 +1685,34 @@ async def refreshusers(update: Update, context: ContextTypes.DEFAULT_TYPE, overr
     await update.message.reply_text("\n".join(lines), parse_mode="MarkdownV2")
 
 
-@register_hub_command("refreshusersall")
-async def refreshusersall(update: Update, context: ContextTypes.DEFAULT_TYPE, override_chat_id: str = None):
+async def refresh_all_chats(update: Update, context: ContextTypes.DEFAULT_TYPE, override_chat_id: str = None):
     """
     Covers the group/channel this command was run in PLUS every monitored
     child under it (see /addmonitor) - the hub's own members aren't a
     separate step, this replaces needing a plain /refreshusers call for
     the hub itself. This is a heavier, potentially slow bulk operation -
     it makes live Telegram API calls for every tracked user AND every
-    admin in EVERY chat it touches, one after another - so it's kept as
-    its own explicit command rather than a flag on the lightweight,
-    everyday /refreshusers.
+    admin in EVERY chat it touches, one after another - so it sits behind the explicit
+    -all flag of the lightweight, everyday /refreshusers.
     """
-    chat_id = await resolve_hub_chat_id(update, context, "refreshusersall", override_chat_id)
+    chat_id = await resolve_hub_chat_id(update, context, "refreshusers", override_chat_id)
     if chat_id is None:
         return
 
     if not await is_real_admin(context.bot, chat_id, update.effective_user, message=update.message):
-        await update.message.reply_text(f"{ICON_ADMIN_ONLY} Only admins can use /refreshusersall\\.", parse_mode="MarkdownV2")
+        await update.message.reply_text(f"{ICON_ADMIN_ONLY} Only admins can use /refreshusers\\.", parse_mode="MarkdownV2")
         return
 
-    if not await require_premium(update, "Monitoring sync (/refreshusersall, tied to /addmonitor)", chat_id=chat_id):
+    if not await require_premium(update, "Monitoring sync (/refreshusers -all, tied to /addmonitor)", chat_id=chat_id):
         return
 
-    # /refreshusersall [-d | -detailed]: with it every chat is reported as "Chatname: joined N, left M".
+    # /refreshusers -all [-d | -detailed]: with it every chat is reported as "Chatname: joined N, left M".
     options = [a.lower() for a in (context.args or [])]
     unknown = [a for a in options if a not in ("-d", "-detailed")]
     if unknown:
         await update.message.reply_text(
-            f"{ICON_WARNING} Unknown option: {escape_markdown(unknown[0])}\nUse /refreshusersall or "
-            f"/refreshusersall \\-d \\(\\-detailed\\) for a joined / left count per chat\\.",
+            f"{ICON_WARNING} Unknown option: {escape_markdown(unknown[0])}\nUse /refreshusers \\-all or "
+            f"/refreshusers \\-all \\-d \\(\\-detailed\\) for a joined / left count per chat\\.",
             parse_mode="MarkdownV2",
         )
         return
@@ -1711,7 +1726,7 @@ async def refreshusersall(update: Update, context: ContextTypes.DEFAULT_TYPE, ov
         )
         monitors = cursor.fetchall()
 
-    # The hub itself is always included too - refreshusersall covers the
+    # The hub itself is always included too - /refreshusers -all covers the
     # group the command was run in PLUS every monitored child under it,
     # not just the children. Resolved via a live API call so this works
     # the same whether called directly from the hub or via a DM override.
@@ -1732,7 +1747,7 @@ async def refreshusersall(update: Update, context: ContextTypes.DEFAULT_TYPE, ov
             f"{ICON_GLOBE} Refreshing 0/{total_chats} chats\\.\\.\\.", parse_mode="MarkdownV2"
         )
     except Exception as e:
-        logger.error(f"refreshusersall: could not send progress message: {e}")
+        logger.error(f"refreshusers -all: could not send progress message: {e}")
 
     lines = [f"{ICON_GLOBE} *Processing monitored groups/channels:*"]
     total_joined = total_left = 0
@@ -1750,7 +1765,7 @@ async def refreshusersall(update: Update, context: ContextTypes.DEFAULT_TYPE, ov
                 try:
                     monitor_admins = await context.bot.get_chat_administrators(int(monitor_chat_id))
                 except Exception as e:
-                    logger.error(f"refreshusersall: could not fetch admins for {chat_name}: {e}")
+                    logger.error(f"refreshusers -all: could not fetch admins for {chat_name}: {e}")
                     monitor_admins = []
                 current_monitor_admin_ids = {str(a.user.id) for a in monitor_admins}
 
@@ -1789,10 +1804,10 @@ async def refreshusersall(update: Update, context: ContextTypes.DEFAULT_TYPE, ov
                         # Same protective handling as /refreshusers' own loop -
                         # a transient API error is NOT confirmation of
                         # departure, keep them rather than risk a false removal.
-                        logger.error(f"refreshusersall: BadRequest for user {username} (user_id={user_id}) in {monitor_chat_id}: {e}")
+                        logger.error(f"refreshusers -all: BadRequest for user {username} (user_id={user_id}) in {monitor_chat_id}: {e}")
                         monitor_present.append((user_id, username, None, None))
                     except Exception as e:
-                        logger.error(f"refreshusersall: Exception for user {username} (user_id={user_id}) in {monitor_chat_id}: {e}")
+                        logger.error(f"refreshusers -all: Exception for user {username} (user_id={user_id}) in {monitor_chat_id}: {e}")
                         monitor_present.append((user_id, username, None, None))
 
                 if monitor_removed:
@@ -1825,7 +1840,7 @@ async def refreshusersall(update: Update, context: ContextTypes.DEFAULT_TYPE, ov
                             monitor_added.append(uname)
                         monitor_present.append((str(u.id), uname, u.first_name, u.last_name))
                 except Exception as e:
-                    logger.error(f"refreshusersall: could not process admins for {chat_name}: {e}")
+                    logger.error(f"refreshusers -all: could not process admins for {chat_name}: {e}")
 
             # Dedupe monitor_present
             monitor_present = list({
@@ -1866,7 +1881,7 @@ async def refreshusersall(update: Update, context: ContextTypes.DEFAULT_TYPE, ov
                     status_line += f" \\(+{len(monitor_added)}\\)"
             lines.append(status_line)
         except Exception as e:
-            logger.error(f"refreshusersall failed for {chat_name}: {e}")
+            logger.error(f"refreshusers -all failed for {chat_name}: {e}")
             error_summary = str(e)[:80]
             lines.append(f"  ❌ Failed: `{escape_markdown(chat_name)}` \\- {escape_markdown(error_summary)}")
 

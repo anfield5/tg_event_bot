@@ -105,6 +105,7 @@ class TestHelpAudit:
         _make_pro(db_path)
         stale = [r"/stats -a\b", r"/help -a\b", r"free\|pro\|admin", r"\bADMIN\b",
                  r"\badmin only\b",   # creators can use the event buttons too
+                 r"/refreshusersall",   # now /refreshusers -all
                  r"<hours>"]            # /who's number of hours is optional (default 6), never shown as required
         for who in (1, OWNER):
             for name, text in (await _gather(who)).items():
@@ -123,15 +124,22 @@ class TestHelpAudit:
 
     async def test_owner_screen_keeps_dm_only_commands_apart_from_the_rest(self, db_path):
         texts = await _gather(OWNER)
-        group = _plain(texts["owner-group"])
-        dm_only_text = "".join(_plain(texts[f"owner-{c}"]) for c in ("access", "features", "tools"))
-        assert "also work inside a group" in group
+        everything = "\n".join(_plain(texts[f"owner-{c}"]) for c, _ in help_system.OWNER_HELP_CATEGORIES)
         for dm_only in ("/setsub", "/lockbot", "/allgroups", "/allchannels", "/updatefeature", "/showtable", "/version", "/geminimodel"):
-            assert re.search(rf"^{dm_only}\b", dm_only_text, re.M), dm_only
-            assert not re.search(rf"^{dm_only}\b", group, re.M), dm_only
+            assert re.search(rf"^🔒 {dm_only}\b", everything, re.M), dm_only
         for anywhere in ("/stats", "/deleteevent", "/reopen", "/hideability"):
-            assert re.search(rf"^{anywhere}\b", group, re.M), anywhere
-            assert not re.search(rf"^{anywhere}\b", dm_only_text, re.M), anywhere
+            assert re.search(rf"^🌐 {anywhere}\b", everything, re.M), anywhere
+
+    async def test_owner_commands_sit_in_the_agreed_categories(self, db_path):
+        texts = await _gather(OWNER)
+        expected = {"settings": ("/lockbot", "/reopen", "/hideability"),
+                    "access": ("/setsub", "/updatefeature"),
+                    "data": ("/allgroups", "/allchannels", "/showtable", "/deleteevent"),
+                    "utility": ("/stats", "/geminimodel", "/version")}
+        for cat, commands in expected.items():
+            text = _plain(texts[f"owner-{cat}"])
+            for cmd in commands:
+                assert re.search(rf"^\S+ {cmd}\b", text, re.M), (cat, cmd)
 
     async def test_owner_menu_is_short_and_has_a_button_per_category(self, db_path):
         menu = (await _gather(OWNER))["owner"]
@@ -139,6 +147,7 @@ class TestHelpAudit:
         kb = help_system._build_owner_help_keyboard()
         assert [b.callback_data for row in kb.inline_keyboard for b in row] == [
             f"help_owner_{c}" for c, _ in help_system.OWNER_HELP_CATEGORIES]
+        assert all(len(row) == 2 for row in kb.inline_keyboard), "two buttons to a row"
 
     async def test_utility_documents_start_and_hides_features_the_hub_lacks(self, db_path):
         _make_pro(db_path)

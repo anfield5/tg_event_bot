@@ -93,7 +93,7 @@ def parse_who_args(args):
 def resolve_scope(hub_chat_id, chat_value):
     """
     Which chats a report covers. The main group is NOT an alias or a monitor (it is the hub itself, and
-    /refreshusersall already handles it first), so it has the reserved name "main"; "all" is the main group
+    /refreshusers -all already handles it first), so it has the reserved name "main"; "all" is the main group
     plus every monitored chat. Anything else is an alias from /listaliases or a chat id known to this hub.
 
     -> (scope, None) or (None, error text); scope = {"is_all", "chats": {chat_id: label},
@@ -277,7 +277,7 @@ def format_left(hours, by_chat, scope_chats):
     E = escape_markdown
     order = sorted(scope_chats, key=lambda cid: (scope_chats[cid] != MAIN, scope_chats[cid].lower()))
     total = sum(len(by_chat.get(cid, [])) for cid in order)
-    note = "_" + E("Departures are recorded when /refreshusers or /refreshusersall runs.") + "_"
+    note = "_" + E("Departures are recorded when /refreshusers or /refreshusers -all runs.") + "_"
     if not total:
         return E(f"No one left in the last {hours} h.") + "\n" + note
     out = [f"🚪 *Left* \\- last {hours} h \\({total}\\)"]

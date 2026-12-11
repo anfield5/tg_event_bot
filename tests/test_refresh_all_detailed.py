@@ -76,7 +76,7 @@ def _world(db_path):
     conn.commit(); conn.close()
 
 
-async def run(args, sync_result=True, fill=None):
+async def run(args, sync_result=True, fill=None, command="refresh_all_chats"):
     bot = make_bot()
     bot.get_chat = AsyncMock(return_value=MagicMock(title="Real Hub"))
     bot.get_chat_administrators = AsyncMock(return_value=[])
@@ -100,7 +100,7 @@ async def run(args, sync_result=True, fill=None):
         return sync_result
 
     with patch("handlers.sync_users_sheet", side_effect=fake_sync):
-        await handlers.refreshusersall(upd, make_context(bot=bot, args=args))
+        await getattr(handlers, command)(upd, make_context(bot=bot, args=args))
     texts = [c.args[0] for c in msg.reply_text.call_args_list]
     return texts, calls
 
@@ -140,3 +140,50 @@ class TestDetailedReport:
         _world(db_path)
         texts, calls = await run(["-x"])
         assert "Unknown option" in texts[-1] and "-d" in texts[-1] and calls == []
+
+
+class TestRefreshUsersWithAll:
+    """/refreshusers -all [-d]; there is no separate /refreshusersall command any more."""
+
+    async def test_all_covers_the_monitored_chats_too(self, db_path):
+        _world(db_path)
+        texts, calls = await run(["-all"], command="refreshusers")
+        assert {cid for cid, _ in calls} == {"-100", "-200"}
+        assert "Synced" in texts[-1]
+
+    async def test_all_with_d_gives_the_detailed_report(self, db_path):
+        _world(db_path)
+        texts, _ = await run(["-ALL", "-d"], fill={"-100": {"joined": 3, "left": 1}, "-200": {"joined": 0, "left": 2}},
+                             command="refreshusers")
+        assert "Real Hub: joined 3, left 1" in texts[-1] and "Total:* joined 3, left 3" in texts[-1]
+
+    async def test_all_still_needs_the_monitoring_feature(self, db_path):
+        _world(db_path)
+        # a hub without PRO
+        conn = sqlite3.connect(db_path)
+        conn.execute("DELETE FROM all_groups")
+        conn.commit(); conn.close()
+        texts, calls = await run(["-all"], command="refreshusers")
+        assert calls == [] and "PRO" in texts[-1]
+
+    async def test_plain_refreshusers_stays_the_hub_only_sync(self, db_path):
+        _world(db_path)
+        texts, calls = await run([], command="refreshusers")
+        assert {cid for cid, _ in calls} <= {"-100"}
+
+    async def test_d_without_all_is_refused_and_nothing_is_synced(self, db_path):
+        _world(db_path)
+        texts, calls = await run(["-d"], command="refreshusers")
+        assert "Unknown option" in texts[-1] and "-all" in texts[-1] and calls == []
+
+    async def test_all_with_an_unknown_option_is_refused(self, db_path):
+        _world(db_path)
+        texts, calls = await run(["-all", "-x"], command="refreshusers")
+        assert "Unknown option" in texts[-1] and calls == []
+
+    def test_there_is_no_separate_refreshusersall_command(self):
+        from pathlib import Path
+        assert 'CommandHandler("refreshusersall"' not in Path("main.py").read_text(encoding="utf-8")
+        assert not hasattr(handlers, "refreshusersall")
+        import help_system
+        assert "/refreshusersall" not in help_system._build_main_help_text(True, True, True)

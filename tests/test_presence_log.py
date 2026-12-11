@@ -211,7 +211,7 @@ class TestRefreshCommandsShowAnIncompleteSync:
         upd = make_update(chat=chat, user=make_user(user_id=1), message=msg)
         ctx = make_context(bot=_bot(), args=[])
         with patch("handlers.sync_users_sheet", new_callable=AsyncMock, return_value=synced):
-            await handlers.refreshusersall(upd, ctx)
+            await handlers.refresh_all_chats(upd, ctx)
         final = msg.reply_text.call_args_list[-1]
         text = final.args[0] if final.args else final.kwargs.get("text", "")
         if not text and ctx.bot.edit_message_text.called:
@@ -432,7 +432,7 @@ class TestRefreshCommandsRecordPeopleWhoLeft:
         chat = make_chat(chat_id=-100123, chat_type="supergroup")
         sync = AsyncMock(return_value=True)
         with patch("handlers.sync_users_sheet", sync):
-            await handlers.refreshusersall(make_update(chat=chat, user=make_user(user_id=1), message=make_message(chat=chat)),
+            await handlers.refresh_all_chats(make_update(chat=chat, user=make_user(user_id=1), message=make_message(chat=chat)),
                                            make_context(bot=_bot_where_777_left(), args=[]))
         by_chat = {c.args[0]: c.kwargs for c in sync.call_args_list}
         assert [l[0] for l in by_chat["-200"]["left_members"]] == ["777"]
