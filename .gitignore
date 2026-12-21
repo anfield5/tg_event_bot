@@ -46,3 +46,4 @@ google-credentials.json
 # ======================
 .fly/
 database.db
+.coverage
