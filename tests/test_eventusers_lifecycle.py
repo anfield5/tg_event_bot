@@ -17,7 +17,7 @@ import handlers
 import reopen
 import sheets
 from tests.helpers import make_bot, make_callback_update, make_chat, make_context, make_message, make_update, make_user
-from tests.test_handlers_async import MAIN_CHAT, insert_event, insert_event_user
+from tests.handler_helpers import MAIN_CHAT, insert_event, insert_event_user
 from utils import remember_extra_player_prompt
 
 HUB, CHILD, OWNER = MAIN_CHAT, "-200", 555

@@ -13,6 +13,7 @@ sys.path.insert(0, ".")
 import aliases
 import db as db_module
 import subscription
+import owner
 import who
 from tests.helpers import make_bot, make_chat, make_context, make_message, make_update
 from tests.test_help_audit import _gather, markdown_v2_problems
@@ -413,7 +414,7 @@ class TestCommand:
 
     async def test_an_unmonitored_chat_cannot_be_asked_for_departures(self, db_path, pro_hub, hub_chats):
         texts, opened = await run(["48", "-l", "-c", "share"], _Book())
-        assert "/addmonitor" in plain(texts[0])
+        assert "/monitor add" in plain(texts[0])
         opened.assert_not_called()
 
     async def test_only_admins_may_ask(self, db_path, pro_hub):
@@ -498,7 +499,7 @@ class TestWhoIsASeparateProFeature:
         fake_ss = _FakeSpreadsheet()
         with patch("sheets.CONTROL_SHEET_ID", "fake"), \
              patch("sheets.open_spreadsheet", new_callable=AsyncMock, return_value=fake_ss):
-            await subscription._push_control_sheet_botconfig()
+            await owner._push_control_sheet_botconfig()
         row = next(r for r in fake_ss.worksheets["BOTCONFIG"].updates[0] if r[0] == "who")
         assert row[2:5] == ["no", "yes", "yes"], "FREE no / PRO yes / OWNER yes"
 

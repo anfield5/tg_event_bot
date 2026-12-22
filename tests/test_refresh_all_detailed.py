@@ -9,8 +9,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 sys.path.insert(0, ".")
 import handlers
+import users
 from tests.helpers import make_bot, make_chat, make_context, make_message, make_update, make_user
-from tests.test_handlers_async import insert_premium
+from tests.handler_helpers import insert_premium
 from tests.test_presence_log import _Ss, _Ws, _log_row, _row, _sync
 
 
@@ -99,8 +100,8 @@ async def run(args, sync_result=True, fill=None, command="refresh_all_chats"):
             stats.update(fill[cid])
         return sync_result
 
-    with patch("handlers.sync_users_sheet", side_effect=fake_sync):
-        await getattr(handlers, command)(upd, make_context(bot=bot, args=args))
+    with patch("users.sync_users_sheet", side_effect=fake_sync):
+        await getattr(users, command)(upd, make_context(bot=bot, args=args))
     texts = [c.args[0] for c in msg.reply_text.call_args_list]
     return texts, calls
 
@@ -184,6 +185,6 @@ class TestRefreshUsersWithAll:
     def test_there_is_no_separate_refreshusersall_command(self):
         from pathlib import Path
         assert 'CommandHandler("refreshusersall"' not in Path("main.py").read_text(encoding="utf-8")
-        assert not hasattr(handlers, "refreshusersall")
+        assert not hasattr(users, "refreshusersall")
         import help_system
         assert "/refreshusersall" not in help_system._build_main_help_text(True, True, True)

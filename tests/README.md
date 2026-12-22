@@ -25,13 +25,13 @@ extra decorator.
 
 ```bash
 # one file
-pytest tests/test_handlers_async.py
+pytest tests/test_handlers_events.py
 
 # one class
-pytest tests/test_handlers_async.py::TestPremiumGating
+pytest tests/test_handlers_owner.py::TestPremiumGating
 
 # one specific test
-pytest tests/test_handlers_async.py::TestPremiumGating::test_setalias_blocked_on_free
+pytest tests/test_handlers_owner.py::TestPremiumGating::test_setalias_blocked_on_free
 
 # by keyword (matches test/class names containing the string)
 pytest -k "premium"
@@ -53,7 +53,15 @@ pytest -x -v -k alias  # combine flags as needed
 | `test_utils.py` | `escape_markdown`, `now2ddmmyy`, `parse_event_date` |
 | `test_db.py` | Schema creation, every migration path (legacy table renames, the chat_aliases+monitors merge into sub_groups, the is_open/is_cancelled→event_status rebuild), `track_user()` |
 | `test_handlers_pure.py` | `create_event_keyboard` - every `event_status` value (open/verification/closed/canceled), button labels, callback_data formats |
-| `test_handlers_async.py` | Everything that touches Telegram/DB together: commands (`/newevent`, `/editevent`, `/notify`, `/refreshusers`, `/shareevent`, `/setalias`, `/addmonitor`, `/setsub`...), the `button_handler` click-handling engine, premium gating, `/help`'s tier-aware keyboard |
+| `test_handlers_events.py` | `/newevent`, `/editevent`, `/notify`, `/shareevent` and the per-event flags (`-limit`, `-wl`, `-ngl`, `-clc`) |
+| `test_handlers_buttons.py` | The event buttons (Going, Not Going, ADD, DROP, ALL, Verify, Kick, Save & Close) and the engine behind them |
+| `test_handlers_waitlist.py` | Waitlist, capacity limits, guests, promotion from the waitlist |
+| `test_handlers_users.py` | `/adduser`, `/updateuser`, `/listusers`, `/refreshusers`, `/refreshusers -all` |
+| `test_handlers_owner.py` | `/setsub`, `/updatefeature`, `/showtable`, `/lockbot`, `/allchats`, `/setsheet`, `/plan`, the PRO / feature gates |
+| `test_handlers_dm.py` | The DM group picker, `/start`, `/alias`, `/monitor`, command logging |
+| `test_handlers_help.py` | `/help` screens and what they say about each command |
+| `test_handlers_stats.py` | `/stats` period parsing, reports and screens |
+| `handler_helpers.py` | not tests: `insert_event()`, `insert_premium()`, the fake Google Sheet - shared by the files above |
 | `test_markdown_safety.py` | Static scan of `handlers.py` for unescaped MarkdownV2 characters (`.`/`!`) outside code spans - this is what caught several real crashes during development, keep it passing |
 
 ## 6. Test isolation - how it works
@@ -76,7 +84,7 @@ pytest -x -v -k alias  # combine flags as needed
   always true, meaning the *real* `get_chat_member`-based admin check
   never actually ran in any test using a plain message mock. Don't remove
   this line.
-- `insert_event()` and `insert_premium()` (in `test_handlers_async.py`) are
+- `insert_event()` and `insert_premium()` (in `tests/handler_helpers.py`) are
   shared helpers for seeding a temp DB with an event or an active
   subscription before exercising a handler against it.
 
@@ -101,6 +109,6 @@ There is currently no dedicated test file for `sheets.py`'s Google Sheets
 API calls (`sync_users_sheet`, `sync_event_users_sheet`,
 `sync_control_sheet_main`, etc.) - these are exercised indirectly (via
 mocking `open_spreadsheet`/`sync_*` functions) inside
-`test_handlers_async.py`, but there's no `test_sheets.py` testing
+the `test_handlers_*.py` files, but there's no `test_sheets.py` testing
 `sheets.py`'s own internal logic in isolation. Worth adding if that file
 grows more complex.

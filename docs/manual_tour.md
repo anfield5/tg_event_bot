@@ -1,8 +1,8 @@
 # Minimal full-coverage tour
 
-> **106 actions** (62 commands, 30 button clicks, 11 manual operations, 3 sheet checks) - about **60 min** for someone who knows the bot and has all four accounts open, about 100 min the first time.
+> **111 actions** (67 commands, 30 button clicks, 11 manual operations, 3 sheet checks) - about **60 min** for someone who knows the bot and has all four accounts open, about 100 min the first time.
 
-One continuous scenario that touches **every command (all 36), every kind of event button, every role, the FREE / PRO / OWNER difference, Google Sheets, `/lockbot`, a restart and the orphan self-healing** - the smallest run that makes a broken area visible. It is breadth first and follows the happy path: it tells you *something is broken in area X*, not that every edge is right. For edges use the 46-case plan in `docs/manual_testing.md` (section "What it does not cover" says which cases to add).
+One continuous scenario that touches **every command (all 35), every kind of event button, every role, the FREE / PRO / OWNER difference, Google Sheets, `/lockbot`, a restart and the orphan self-healing** - the smallest run that makes a broken area visible. It is breadth first and follows the happy path: it tells you *something is broken in area X*, not that every edge is right. For edges use the 46-case plan in `docs/manual_testing.md` (section "What it does not cover" says which cases to add).
 
 ## Before you start (not counted in the time)
 
@@ -35,10 +35,10 @@ Setup takes about 30-45 minutes the first time. Have the Hub's and Child's ids a
 | 4 | A | DM | `/start` | Lists the groups A administers | |
 | 5 | A | DM | pick **Hub** in that list | Hub is selected for A's DM | |
 | 6 | A | DM | `/setsheet <sheet URL>` | Sheet bound to the Hub | |
-| 7 | A | DM | `/status` | Names the Hub: PRO, due date, bound sheet | |
+| 7 | A | DM | `/plan` | Names the Hub: PRO, due date, bound sheet | |
 | 8 | A | DM | `/chatid` | The **Hub's** id and name - not the DM's own id (the Hub is the group selected in step 5) | |
-| 9 | O | DM | `/allgroups` | Hub, Child and the FREE hub are listed | |
-| 10 | O | DM | `/allchannels` | Channel is listed | |
+| 9 | O | DM | `/allchats` | Hub, Child and the FREE hub are listed | |
+| 10 | O | DM | `/allchats -c` | Channel is listed | |
 | 11 | O | DM | `/showtable all_features <scratch tab>` | The scratch tab of the Control Sheet is filled with the table | |
 | 12 | O | DM | `/updatefeature deleteevent -minlevel pro` | Level changed (it is used in phase 5) | |
 
@@ -46,10 +46,10 @@ Setup takes about 30-45 minutes the first time. Have the Hub's and Child's ids a
 
 | # | Who | Where | Action | Expected | ✔ |
 |---|---|---|---|---|---|
-| 13 | A | Hub | `/addmonitor <child_id>` | Child added to the monitor list | |
-| 14 | A | Hub | `/setalias <child_id> kids` | Alias saved | |
-| 15 | A | Hub | `/listaliases` | `kids` is listed | |
-| 16 | A | Hub | `/listmonitors` | Child is listed | |
+| 13 | A | Hub | `/monitor add <child_id>` | Child added to the monitor list | |
+| 14 | A | Hub | `/alias add <child_id> kids` | Alias saved | |
+| 15 | A | Hub | `/alias list` | `kids` is listed | |
+| 16 | A | Hub | `/monitor list` | Child is listed | |
 | 17 | A | Hub | `/refreshusers -all` | "Synced" line for Hub and Child; the Hub sheet's `Users` tab lists the members as `MEMBER` | |
 | 18 | A | Hub | `/adduser <M2 user_id>` | M2 added to the tracked list | |
 | 19 | A | Hub | `/updateuser @M2 -p` | M2 is now passive | |
@@ -139,8 +139,8 @@ Setup takes about 30-45 minutes the first time. Have the Hub's and Child's ids a
 | 83 | A | Hub | `/refreshusers -all` | "Synced: <Child> (-1)"; in the Hub sheet M1 / Child is `LEFT` and one `UserPresenceLog` row appears; M2's row for the Hub has the new `FIRST_NAME` and the earlier "First Last" in `ARCHIVED_FULL_NAME` (column J - its header appears by itself) | |
 | 84 | A | Hub | `/who 3 -l` | M1 is listed under `kids` with the time the refresh noticed | |
 | 85 | A | Hub | `/who 3 -l -c main` | "No one left in the last 3 h" - M1 left the Child, not the main group | |
-| 86 | A | Hub | `/removemonitor <child_id>` | Removed | |
-| 87 | A | Hub | `/removealias kids` | Removed | |
+| 86 | A | Hub | `/monitor remove <child_id>` | Removed | |
+| 87 | A | Hub | `/alias remove kids` | Removed | |
 
 ### Phase 7 - Help (5 actions)
 
@@ -148,7 +148,7 @@ Setup takes about 30-45 minutes the first time. Have the Hub's and Child's ids a
 |---|---|---|---|---|---|
 | 88 | M1 | Hub | `/help` | Short main screen; no owner commands (no `/deleteevent`, no `/version`) | |
 | 89 | M1 | Hub | click **More about Flags** | Flags expand | |
-| 90 | M1 | Hub | click **Utility** | Lists `/start`, `/status`, `/stats`, `/setsheet` (the Hub is PRO) | |
+| 90 | M1 | Hub | click **Utility** | Lists `/start`, `/plan`, `/stats`, `/setsheet` (the Hub is PRO) | |
 | 91 | M1 | Hub | click **Event Lifecycle** | Buttons are marked "admin or event creator" | |
 | 92 | O | DM | `/help -o` | Owner menu: 4 buttons, two to a row (⚙️ Bot settings, 🔑 Access, 🗂 Data, 🧰 Utility); each opens its commands (🔒 = DM only, 🌐 = also in a group) with ⬅️ Back; flags toggle in Access and Data | |
 
@@ -158,7 +158,7 @@ Setup takes about 30-45 minutes the first time. Have the Hub's and Child's ids a
 |---|---|---|---|---|---|
 | 93 | A | DM | `/switchgroup` | Lists the groups A administers | |
 | 94 | A | DM | pick the **FREE hub** | Selected | |
-| 95 | A | DM | `/status` | "Running commands via DM is a PRO feature …" - FREE ≠ PRO | |
+| 95 | A | DM | `/plan` | "Running commands via DM is a PRO feature …" - FREE ≠ PRO | |
 | 96 | A | DM | `/chatid` | The **FREE hub's** id and name - it works although DM commands are PRO: it needs no subscription | |
 
 ### Phase 9 - Final audits (2 actions)
@@ -188,6 +188,16 @@ Run in the container, one hub at a time. None of them is run with `--apply` here
 | 105 | O | DM | `/geminimodel` | The current model (with who chose it, or "the built-in default"), whether `GEMINI_API_KEY` is set, the newest stable Flash / Flash-Lite models as buttons (no preview) with the current one ticked, and a **Keep ...** button | |
 | 106 | O | DM | tap **Keep ...** (or another model, which is tested before it is saved) | "Kept <model>." and the model is unchanged (a model that fails its test request is not saved); A and a group chat get no answer / "only works in a DM" | |
 
+### Phase 12 - Admin tools (5 actions)
+
+| # | Who | Where | Action | Expected | ✔ |
+|---|---|---|---|---|---|
+| 107 | A | Hub | `/events` | The latest events of the Hub with a status icon, a date and the event id; `/events open` lists only the open ones | |
+| 108 | A | Hub | `/joinform answers 3` | The latest answers of the join form as plain text (the answers from step 104) | |
+| 109 | O | DM | `/settings` | Every stored setting with the group's name: `joinform.lang`, `gemini.model` if one was chosen; A and a group chat get no answer / "only works in a DM" | |
+| 110 | A | Hub | `/help joinform` | A longer plain-text description of the command, not the short line | |
+| 111 | A | Hub | `/forgetuser <M1 user_id>`, then tap **Yes** | A confirmation with counts first; after **Yes** M1's rows are gone (`/listusers` no longer shows M1, the join form answers of M1 are gone); the sheets are untouched | |
+
 ## What the tour proves
 
 Every command ran once; every event button was used (Going, Not Going, ADD, DROP, ALL, Verify, Kick, Return, Add Extra Member, Save & Close, Cancel, 🔓 Reopen); owner, admin, creator and plain member were each exercised; FREE, PRO and OWNER-level behaviour was seen; the Hub's sheet tabs and the Control Sheet were read back; the lock and a waitlist survived a restart; an event whose post was deleted healed itself; `/deleteevent` removed an event from the DB, the sheet and all three chats. Also: `/chatid` in a DM names the group the DM works with (for a FREE group too); an OLDER event was reopened, edited and closed again - its `EventUsers` rewritten with exactly the new roster, its `Events` row corrected and the net change logged in `Actions` - while the one-active-event rule held; a renamed member's earlier full name was kept in `ARCHIVED_FULL_NAME`; `/hideability` made the lists collapsible on one screen only and `/hideability off` took the posts back to plain; and the four operator scripts agreed with the DB and the sheet.
@@ -207,7 +217,7 @@ Every command ran once; every event button was used (Going, Not Going, ADD, DROP
 | H4 (the `/reopen <name or id>` success path) | reopening an event by name would leave `Second` open and break the later steps; the tour only checks that it is refused beside an open event |
 | exploratory charters | concurrency, hostile text, stale buttons, client differences |
 
-Also untouched: the `--apply` mode of `repair_event_users.py`, `fix_eventusers_ids.py` and `check_events_amount.py` (they need a deliberately damaged sheet: delete one `EventUsers` row, run `repair_event_users.py --apply`, then the audit - about 3 minutes), the audit's `--telegram` mode, the **Back** button of verification mode, `-gi/-ni`, `-ngl`, `-sngl`, `-wl hidden`, `-clc on`, `/allgroups -pro` and list paging.
+Also untouched: the `--apply` mode of `repair_event_users.py`, `fix_eventusers_ids.py` and `check_events_amount.py` (they need a deliberately damaged sheet: delete one `EventUsers` row, run `repair_event_users.py --apply`, then the audit - about 3 minutes), the audit's `--telegram` mode, the **Back** button of verification mode, `-gi/-ni`, `-ngl`, `-sngl`, `-wl hidden`, `-clc on`, `/allchats -pro` and list paging.
 
 ## Time estimate
 

@@ -22,6 +22,7 @@ from db import get_all_features, get_shareevent_remaining_for_chat, get_connecti
 from utils import escape_markdown, get_admin_contact
 import flag_registry
 from utils import WHO_DEFAULT_HOURS
+from help_details import COMMAND_DETAILS, build_command_detail
 
 
 async def _help_target_chat_id(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -201,11 +202,11 @@ async def _group_label(context, chat_id: str) -> str:
 @register_hub_command("chatid")
 async def chatid(update: Update, context: ContextTypes.DEFAULT_TYPE, override_chat_id: str = None):
     """
-    Replies with a chat's numeric ID - the exact value to pass to /setsub, /addmonitor, /shareevent, etc. A chat_id
+    Replies with a chat's numeric ID - the exact value to pass to /setsub, /monitor add, /shareevent, etc. A chat_id
     isn't sensitive/secret, so this is safe for anyone in the group/channel to run.
 
     In a group or channel that is the CURRENT chat. In a private DM it is the group this DM is working with (the
-    selected hub - the same one /status, /stats ... use; picked on the spot if none is selected yet): the DM's own
+    selected hub - the same one /plan, /stats ... use; picked on the spot if none is selected yet): the DM's own
     chat id is just your user id and is good for nothing. This is a read-only helper, so it does NOT need the PRO
     "DM access" feature - otherwise the id of a FREE group, the one an owner needs for /setsub, couldn't be read.
     """
@@ -287,16 +288,8 @@ def _build_owner_help_text(category: str | None = None, expanded: bool = False) 
             f"{_DM} /lockbot on\\|off \\- Global emergency switch \\- `on` blocks every command "
             "and button click from anyone except owners \\(they get an explicit notice, not silence\\)\\. "
             "Going/Not Going/ADD/Drop/ALL on an already\\-posted event still work for everyone\\.\n"
-            f"{_ANYWHERE} /reopen \\[on\\|off\\|name or id\\] \\- Switch the 🔓 Reopen buttons on or off under the group's recent closed or "
-            "canceled events; pressing one \\(owners only\\) puts that event back to open \\- any of them, but only one event "
-            "can be open at a time\\. With a name or an event ID it reopens that event right away\\. No argument shows the "
-            "current state\\.\n"
-            f"{_ANYWHERE} /hideability \\[on\\|off\\] \\- Make the lists of the group's event posts \\(Going, Not Going, Waitlist\\) collapsible "
-            "with a tap, on your own screen\\. Off brings back plain posts\\. No argument shows the current state and how "
-            "each list starts\\. Bot owners can set how each list starts, the same for every group: "
-            "/hideability \\-g\\|\\-ng\\|\\-w\\|\\-sg\\|\\-sng\\|\\-sw show\\|hide "
-            "\\(Going, Not Going, Waitlist; the s\\.\\.\\. ones are the lists of shared posts\\)\\. By default Going "
-            "starts open, the rest folded\\."
+            f"{_ANYWHERE} /reopen \\[on\\|off\\|name or id\\] \\- Put a closed or canceled event back to open \\(🔓 buttons or by name/ID\\)\\. More: /help reopen\n"
+            f"{_ANYWHERE} /hideability \\[on\\|off\\] \\- Collapsible lists in event posts; owners also set how each list starts\\. More: /help hideability"
         )
     if category == "access":
         updatefeature_detail = _updatefeature_flags_detail_text() if expanded else ""
@@ -309,25 +302,22 @@ def _build_owner_help_text(category: str | None = None, expanded: bool = False) 
             f"{updatefeature_detail}"
         ).rstrip("\n")
     if category == "data":
-        allgroups_detail = "\\-pro \\- filters the list to PRO\\-tier groups only\n" if expanded else ""
+        allchats_detail = "\\-pro \\- only PRO\\-tier groups; \\-c \\- channels instead of groups\n" if expanded else ""
         return (
             "🗂 *Data*\n\n"
-            f"{_DM} /allgroups \\[\\-pro\\] \\- List every group the bot is in, 10 at a time\n"
-            f"{allgroups_detail}"
-            f"{_DM} /allchannels \\- List every channel the bot is in, 10 at a time\n"
+            f"{_DM} /allchats \\[\\-pro\\|\\-c\\] \\- List every group the bot is in \\(or channels with \\-c\\), 10 at a time\n"
+            f"{allchats_detail}"
             f"{_DM} /showtable \\[table\\_name\\] \\[sheet\\_name\\] \\- Dumps `SELECT * FROM table_name` into the "
             "named tab of EventBot\\_Config \\(must already exist there\\)\\.\n"
-            f"{_ANYWHERE} /deleteevent \\[name or id\\] \\- Permanently delete one event: database, Google Sheet rows and its "
-            "posts, after a confirmation\\. No argument lists the latest events; or pass part of the name or the event ID\\. "
-            "Open it to others later with /updatefeature deleteevent \\-minlevel pro\\|free\\."
+            f"{_ANYWHERE} /deleteevent \\[name or id\\] \\- Permanently delete one event \\(database, Google Sheet rows, posts\\), after a confirmation\\. More: /help deleteevent"
         )
     if category == "utility":
         return (
             "🧰 *Utility*\n\n"
-            f"{_ANYWHERE} /stats \\-o\\|\\-owner \\- Bot\\-wide report: groups/channels the bot is in \\(with/without admin rights\\), "
-            "FREE/PRO split, PRO expiries, growth and churn, activity and top commands/groups\\.\n"
+            f"{_ANYWHERE} /stats \\-o\\|\\-owner \\- Bot\\-wide report: groups/channels, FREE/PRO, expiries, growth, activity, health\\. More: /help stats\n"
             f"{_DM} /geminimodel \\[model\\] \\- Choose the Gemini model that translates the join form\\. No argument lists the newest free\\-tier models "
             "\\(Flash and Flash\\-Lite, no preview builds\\) as buttons, or keep the current one; a model name switches to it after a test request\\.\n"
+            f"{_DM} /settings \\- Every value stored in bot\\_settings \\(global and per group\\), who set it and when\n"
             f"{_DM} /version \\- Show the running bot version, when it started \\(and the uptime\\), and the Python / python\\-telegram\\-bot versions"
         )
     raise ValueError(f"unknown owner help category: {category}")
@@ -365,6 +355,17 @@ def _parse_owner_callback(data: str):
 
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if context.args and not context.args[0].startswith("-"):
+        wanted = context.args[0].strip().lstrip("/").lower()
+        detail = build_command_detail(wanted)
+        if detail is None:
+            known = ", ".join(f"/{name}" for name in sorted(COMMAND_DETAILS))
+            await update.message.reply_text(
+                f"There is no long description for /{escape_markdown(wanted)}\\. Commands with one: {escape_markdown(known)}\\. "
+                f"Everything else is on the /help screens\\.", parse_mode="MarkdownV2")
+            return
+        await update.message.reply_text(detail, parse_mode="MarkdownV2")
+        return
     is_owner_request = bool(context.args) and context.args[0].strip().lower() in ("-o", "-owner")
     if is_owner_request and update.effective_user.id in OWNER_USER_IDS:
         await update.message.reply_text(
@@ -488,21 +489,18 @@ async def help_callback_handler(update: Update, context: ContextTypes.DEFAULT_TY
                 if feature_available(hub_chat_id_for_limits, update.effective_user.id, "who") else ""
             )
             + (
-                "/joinform \\[lang\\|list\\|add\\|edit\\|remove\\|reorder\\|preview\\|retranslate\\] \\- The join form: up to 4 questions a person answers with the bot "
-                "BEFORE joining\\. /joinform lang uk\\|en\\|es sets the language you write them in \\(do it first\\)\\. "
-                "/joinform add \"Question\" \\[choice1;choice2\\] adds one \\(with choices it is answered with buttons\\)\\. "
-                "The person picks Ukrainian, English or Spanish and reads the questions translated in a friendly way; "
-                "/joinform preview es shows how\\.\n"
-                "/joinlink main\\|alias\\|chat id \\- A one\\-time link to the form: whoever opens it first answers the questions and then gets a "
-                "one\\-time invitation to that chat\\. /joinlink list shows the latest links, /joinlink revoke token cancels an unused one\\.\n"
+                "/joinform \\[lang\\|list\\|add\\|edit\\|remove\\|reorder\\|preview\\|retranslate\\|answers\\] \\- The join form: up to 4 questions a person answers before joining \\(uk/en/es, translated\\)\\. More: /help joinform\n"
+                "/joinlink main\\|alias\\|chat id \\- A one\\-time link to the form and then an invitation to that chat\\. More: /help joinlink\n"
                 if feature_available(hub_chat_id_for_limits, update.effective_user.id, "join_form") else ""
             )
-            + "/refreshusers \\[\\-all \\[\\-d\\]\\] \\- Sync user list, Google Sheets, and remove unverifiable users for THIS group; "
+            + "/events \\[open\\] \\- Latest events with status, date and event ID \\(admins\\)\n"
+            "/forgetuser \\<user id\\> \\- Erase one person's data from this group, after a confirmation \\(admins\\)\\. More: /help forgetuser\n"
+            "/refreshusers \\[\\-all \\[\\-d\\]\\] \\- Sync user list, Google Sheets, and remove unverifiable users for THIS group; "
             "\\-all also covers every monitored chat under it \\(PRO, see Monitoring\\)"
         ),
         "help_utility": (
             "🔧 *Utility Commands*\n\n"
-            "/status \\- Show this group's subscription type\\, due date\\, and bound sheet\n"
+            "/plan \\- Show this group's subscription type\\, due date\\, and bound sheet\n"
             "/start \\- \\(DM only\\) list the groups you administer and pick the one your DM commands target\n"
             "/switchgroup \\- \\(DM only\\) switch which group your commands target\n"
             "/userid \\- Show your own Telegram user ID\n"
@@ -515,17 +513,16 @@ async def help_callback_handler(update: Update, context: ContextTypes.DEFAULT_TY
                 if has_feature(hub_chat_id_for_limits, "custom_sheet") else ""
             )
             + (
-                "\n/stats \\[period\\] \\- Event activity stats for this group \\(events created, closed, "
-                "cancelled/open, total/average headcount, guest share, limit fill and waitlist\\)\\. period is `<number><unit>` \\- d/w/m/y \\(e\\.g\\. `30d`, `6m`, `2y`\\), "
-                "or omitted for all time\\; Users/Distribution buttons under the reply show the number of unique attendees with the top attendance and guest lists, and a per\\-chat breakdown, for that period"
+                "\n/stats \\[period\\] \\- Event activity of this group \\(events, attendance, unique people, guests, limit fill\\), "
+                "period like `30d`, `6m`, `2y` or all time; Users/Distribution buttons go deeper\\. More: /help stats"
                 if has_feature(hub_chat_id_for_limits, "stats") else ""
             )
         ),
         "help_alias": (
             "⚙️ *Aliases*\n\n"
-            "/setalias \\[target\\_id\\] \\[aliasname\\] \\- Bind alias to chat ID\n"
-            "/removealias \\[aliasname\\] \\- Remove alias\n"
-            "/listaliases \\- Show all aliases\n\n"
+            "/alias add \\<chat\\_id\\> \\<name\\> \\- Bind alias to chat ID\n"
+            "/alias remove \\<name\\> \\- Remove alias\n"
+            "/alias list \\- Show all aliases\n\n"
             "Aliases let you use memorable names instead of numeric chat IDs when sharing events\n"
             "main and all are reserved names \\(/who uses them for the main group and for all chats\\), so an alias can't be called that"
         ),
@@ -538,9 +535,9 @@ async def help_callback_handler(update: Update, context: ContextTypes.DEFAULT_TY
         ),
         "help_monitoring": (
             "🔍 *Monitoring*\n\n"
-            "/addmonitor \\[chat\\_id\\] \\- Add group/channel to monitor list\n"
-            "/removemonitor \\[chat\\_id\\] \\- Remove from monitor list\n"
-            "/listmonitors \\- Show all monitored groups/channels\n"
+            "/monitor add \\<chat\\_id\\> \\- Add group/channel to monitor list\n"
+            "/monitor remove \\<chat\\_id\\> \\- Remove from monitor list\n"
+            "/monitor list \\- Show all monitored groups/channels\n"
             "/refreshusers \\-all \\[\\-d\\] \\- Sync user list for THIS group PLUS every monitored child under it in one go "
             "\\(heavier/slower than plain /refreshusers, since it touches every monitored chat\\)\\. "
             "\\-d \\(\\-detailed\\) reports every chat as Chatname: joined N, left M\n\n"

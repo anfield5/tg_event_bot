@@ -16,6 +16,7 @@ import pytest
 
 sys.path.insert(0, ".")
 import handlers
+import users
 import hub_resolver
 import reopen
 import who
@@ -94,6 +95,22 @@ class TestCommandsFinishAfterTheGroupPicker:
         assert db_module.is_reopen_active(HUB)
         assert ctx.application.create_task.called
         assert any("Reopen mode is ON" in c.args[0].replace("\\", "").replace("*", "") for c in picker.reply_text.call_args_list)
+
+    async def test_refreshusers_all_keeps_its_flag_in_the_stashed_command(self, db_path):
+        """From a DM with several groups the command is stashed for the picker WITH its arguments: '-all' must still
+        be there, otherwise the replay silently refreshes only the one group."""
+        conn = sqlite3.connect(db_path)
+        for cid in ("-100111", "-100222"):
+            conn.execute("INSERT INTO all_groups (chat_id, chat_name, type) VALUES (?, ?, 'PRO')", (cid, cid))
+        conn.commit(); conn.close()
+        bot = make_bot()
+        bot.get_chat_member = AsyncMock(return_value=MagicMock(status="administrator"))
+        chat = make_chat(chat_id=555555, chat_type="private")
+        msg = make_message(chat=chat)
+        upd = make_update(chat=chat, message=msg)
+        ctx = make_context(bot=bot, args=["-all"])
+        await users.refreshusers(upd, ctx)
+        assert ctx.user_data["pending_hub_command"] == {"command": "refreshusers", "args": ["-all"]}
 
     async def test_a_command_that_never_needed_application_still_works(self, db_path):
         _make_pro(db_path)

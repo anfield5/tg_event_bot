@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, ".")
 import handlers
+import stats
 import scripts.audit_event_users as audit
 import scripts.fix_eventusers_ids as fix
 from tests.test_audit_event_users import HUB, person, seed
@@ -222,10 +223,10 @@ class TestAgainstASheet:
         seed(db_path, event_id="e1", created="01.10.2026 12:00:00.000"); seed(db_path, event_id="e2", created="02.10.2026 12:00:00.000")
         sql(db_path, "UPDATE events SET closed_date = created_date WHERE event_id IN ('e1', 'e2')")
         person(db_path, "typedname", "typedname", event_id="e1"); person(db_path, 777, "typedname", event_id="e2")
-        before = handlers._count_unique_attendees(HUB, "all")
+        before = stats._count_unique_attendees(HUB, "all")
         book = book_with(users=[("777", "typedname", "")], eventusers=[["e1", "typedname"], ["e2", "777"]])
         await run(book, db_path, apply=True)
-        assert (before, handlers._count_unique_attendees(HUB, "all")) == (2, 1)
+        assert (before, stats._count_unique_attendees(HUB, "all")) == (2, 1)
 
 
 class TestTheRunAndTheReport:

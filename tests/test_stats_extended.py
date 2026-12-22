@@ -13,6 +13,7 @@ import pytest
 sys.path.insert(0, ".")
 import db as db_module
 import handlers
+import stats
 from tests.helpers import make_chat, make_user, make_message, make_update, make_context, sqlite_has_json1
 
 needs_json1 = pytest.mark.skipif(not sqlite_has_json1(), reason="this SQLite build has no JSON1")
@@ -65,25 +66,25 @@ class TestEventBreakdown:
         _event(db_path, "x", status=-1)
         _event(db_path, "o", status=0)
         _event(db_path, "v", status=1)
-        b = handlers._compute_event_breakdown(HUB, "all")
+        b = stats._compute_event_breakdown(HUB, "all")
         assert (b["created"], b["closed"], b["cancelled"], b["open"]) == (6, 3, 1, 2)
         assert b["completed_pct"] == 50
 
     def test_period_filter_matches_the_rest_of_stats(self, db_path):
         _event(db_path, "recent", status=2, days_ago=5)
         _event(db_path, "old", status=2, days_ago=40)
-        assert handlers._compute_event_breakdown(HUB, "30d")["created"] == 1
-        assert handlers._compute_event_breakdown(HUB, "all")["created"] == 2
+        assert stats._compute_event_breakdown(HUB, "30d")["created"] == 1
+        assert stats._compute_event_breakdown(HUB, "all")["created"] == 2
 
     def test_guest_share_and_not_going(self, db_path):
         _event(db_path, "e1")
         _going(db_path, "e1", 2, guests_on_first=1)
         _notgoing(db_path, "e1", 3)
-        b = handlers._compute_event_breakdown(HUB, "all")
+        b = stats._compute_event_breakdown(HUB, "all")
         assert (b["headcount"], b["guests"], b["guests_pct"], b["notgoing"]) == (3, 1, 33, 3)
 
     def test_no_events_gives_no_percentages(self, db_path):
-        b = handlers._compute_event_breakdown(HUB, "all")
+        b = stats._compute_event_breakdown(HUB, "all")
         assert b["created"] == 0 and b["completed_pct"] is None and b["guests_pct"] is None and b["limited"] is None
 
     def _limited_scenario(self, db_path):
@@ -95,7 +96,7 @@ class TestEventBreakdown:
 
     def test_limit_fill_hits_and_waitlist(self, db_path):
         self._limited_scenario(db_path)
-        lim = handlers._compute_event_breakdown(HUB, "all")["limited"]
+        lim = stats._compute_event_breakdown(HUB, "all")["limited"]
         assert lim["events"] == 3
         assert lim["avg_fill_pct"] == 77              # (100 + 50 + 80) / 3
         assert lim["avg_headcount"] == 7.7 and lim["avg_limit"] == 10.0
@@ -108,17 +109,17 @@ class TestEventBreakdown:
         _sql(db_path, "UPDATE events SET waitlist_data = ? WHERE event_id = 'e1'",
              ('[{"user_id": "1"}, {"user_id": "2"}, {"user_id": "3"}, {"user_id": "4"}]',))
         _sql(db_path, "UPDATE events SET waitlist_data = ? WHERE event_id = 'e1'", ('[{"user_id": "4"}]',))  # 3 promoted
-        lim = handlers._compute_event_breakdown(HUB, "all")["limited"]
+        lim = stats._compute_event_breakdown(HUB, "all")["limited"]
         assert (lim["waitlist_joined"], lim["waitlist_waiting"]) == (4, 1)
 
     def test_text_shows_everything(self, db_path):
         self._limited_scenario(db_path)
         _event(db_path, "x", status=-1)
         _event(db_path, "o", status=0)
-        text = handlers._build_stats_text(HUB, "all")
+        text = stats._build_stats_text(HUB, "all")
         for expected in (
-            "Events amount: 6", "Events closed: 4 \\(67% completed\\)", "Events cancelled: 1", "Events open now: 1",
-            "Guests: 0% of attendance \\(0\\)", "Not going: 0",
+            "Events created: 6", "Events closed: 4 \\(67% completed\\)", "Events cancelled: 1", "Events open now: 1",
+            "Guests: 0% of attendance \\(0\\)", "Not going answers: 0",
             "Events with a limit: 3 \\(avg fill 77%, 7\\.7 of 10 spots\\)", "Hit the limit: 2 of 3",
             "Waitlist: 2 joined, 2 still waiting at close",
         ):
@@ -126,8 +127,67 @@ class TestEventBreakdown:
 
     def test_events_without_a_limit_show_no_limit_block(self, db_path):
         _event(db_path, "e1"); _going(db_path, "e1", 4)
-        text = handlers._build_stats_text(HUB, "all")
+        text = stats._build_stats_text(HUB, "all")
         assert "Events with a limit" not in text and "Waitlist" not in text
+
+
+def _person_going(db_path, event_id, user_id):
+    _sql(db_path, "INSERT INTO event_users (event_id, chat_id, user_id, username, status, guests) "
+                  "VALUES (?, ?, ?, ?, 'going', 0)", (event_id, HUB, user_id, f"p{user_id}"))
+
+
+class TestOwnerHealthLines:
+    def test_health_lines_count_the_outbox_and_the_join_form(self, db_path):
+        _sql(db_path, "INSERT INTO actions_outbox (hub_chat_id, row_json, attempts, created_at) VALUES ('-1', '[]', 0, 'x')")
+        for token, status in (("a", "filling"), ("b", "answered"), ("c", "done")):
+            _sql(db_path, "INSERT INTO join_form_links (token, hub_chat_id, target_chat_id, status) VALUES (?, '-1', '-2', ?)",
+                 (token, status))
+        s = stats._compute_owner_stats(NOW)
+        assert (s["outbox_waiting"], s["form_links"], s["form_done"]) == (1, 3, 2)
+        text = stats._build_owner_stats_text(s)
+        assert "Actions rows waiting for the sheet: 1" in text and "Join form links: 3 created · 2 answered" in text
+
+    def test_pro_share_and_events_per_active_group(self, db_path):
+        _sql(db_path, "INSERT INTO all_groups (chat_id, chat_name, type, subs_date_end, date_bot_add, role) "
+                      "VALUES ('-100', 'G', 'PRO', ?, ?, 'ADMIN')", (_subs(10), _stamp(40, NOW)))
+        _sql(db_path, "INSERT INTO all_groups (chat_id, chat_name, type, date_bot_add, role) "
+                      "VALUES ('-200', 'H', 'FREE', ?, 'ADMIN')", (_stamp(40, NOW),))
+        _event(db_path, "e1", days_ago=3, now=NOW); _event(db_path, "e2", days_ago=4, now=NOW)
+        s = stats._compute_owner_stats(NOW)
+        assert s["pro_pct"] == 50 and s["events_per_active30"] == 2.0
+
+
+class TestPeopleAndPreviousPeriod:
+    def test_unique_people_and_the_share_who_came_again(self, db_path):
+        for ev in ("e1", "e2", "e3"):
+            _event(db_path, ev, days_ago=3)
+        for user, events in (("1", ("e1", "e2", "e3")), ("2", ("e1",)), ("3", ("e2",)), ("4", ("e3",))):
+            for ev in events:
+                _person_going(db_path, ev, user)
+        assert stats._attendee_counts(HUB, "all") == (4, 1)
+        text = stats._build_stats_text(HUB, "all")
+        assert "Unique people: 4 \\(25% came more than once\\)" in text
+
+    def test_no_attendance_shows_no_unique_line(self, db_path):
+        _event(db_path, "e1")
+        assert "Unique people" not in stats._build_stats_text(HUB, "all")
+
+    def test_a_period_is_compared_with_the_one_before_it(self, db_path):
+        _event(db_path, "now1", days_ago=5); _going(db_path, "now1", 6)
+        _event(db_path, "now2", days_ago=10); _going(db_path, "now2", 4)
+        _event(db_path, "before1", days_ago=45); _going(db_path, "before1", 3)   # inside the 30 days before the last 30
+        _event(db_path, "ancient", days_ago=200); _going(db_path, "ancient", 50)  # outside both
+        text = stats._build_stats_text(HUB, "30d")
+        assert "Against the period before: events \\+1, attendance \\+7 \\(was 1 events, 3 attendance\\)" in text
+
+    def test_all_time_has_nothing_to_compare_with(self, db_path):
+        _event(db_path, "e1", days_ago=5); _going(db_path, "e1", 2)
+        assert stats._previous_period_window("all") is None
+        assert "Against the period before" not in stats._build_stats_text(HUB, "all")
+
+    def test_an_empty_previous_period_adds_no_line(self, db_path):
+        _event(db_path, "e1", days_ago=5); _going(db_path, "e1", 2)
+        assert "Against the period before" not in stats._build_stats_text(HUB, "30d")
 
 
 @needs_json1
@@ -223,7 +283,7 @@ def _owner_scenario(db_path):
 class TestOwnerStats:
     def _stats(self, db_path):
         _owner_scenario(db_path)
-        return handlers._compute_owner_stats(NOW)
+        return stats._compute_owner_stats(NOW)
 
     def test_pro_means_an_active_subscription(self, db_path):
         s = self._stats(db_path)
@@ -261,12 +321,12 @@ class TestOwnerStats:
         assert (s["groups_admin"], s["channels_admin"]) == (1, 1)
 
     def test_empty_database_reports_zeros_not_errors(self, db_path):
-        s = handlers._compute_owner_stats(NOW)
+        s = stats._compute_owner_stats(NOW)
         assert s["groups_total"] == 0 and s["top_commands"] == [] and s["top_groups"] == []
-        assert "Top commands \\(30d\\): none" in handlers._build_owner_stats_text(s)
+        assert "Top commands \\(30d\\): none" in stats._build_owner_stats_text(s)
 
     def test_text_sections_and_markdown_escaping(self, db_path):
-        text = handlers._build_owner_stats_text(self._stats(db_path))
+        text = stats._build_owner_stats_text(self._stats(db_path))
         for expected in (
             "💳 *PRO subscriptions*", "Expiring within 7 days: 1", "Expired in the last 30 days: 1",
             "📈 *Growth*", "Net: 7d \\+1 · 30d \\+2", "🔥 *Activity*", "Active groups: 7d 2 · 30d 3 · dormant 2",
@@ -281,8 +341,8 @@ class TestOwnerStats:
             chat = make_chat(chat_id=-999, chat_type="private")
             msg = make_message(chat=chat)
             upd = make_update(chat=chat, user=make_user(user_id=user_id), message=msg)
-            with patch("handlers.OWNER_USER_IDS", {555}):
-                await handlers.stats_command(upd, make_context(args=["-o"]))
+            with patch("stats.OWNER_USER_IDS", {555}):
+                await stats.stats_command(upd, make_context(args=["-o"]))
             assert bool(msg.reply_text.call_count) is expect_reply
             if expect_reply:
                 text = msg.reply_text.call_args.args[0]

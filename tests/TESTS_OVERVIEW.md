@@ -107,7 +107,9 @@ keep this one green.
 
 ---
 
-## `test_handlers_async.py` (98 tests) — everything that touches Telegram + DB together
+## `test_handlers_*.py` — everything that touches Telegram + DB together
+
+(Until 4.13 these were one file, `test_handlers_async.py`; since 4.14 they are split by topic - events, buttons, waitlist, users, owner, dm, help, stats - with shared helpers in `handler_helpers.py`.)
 
 ### `TestNewevent` (8 tests)
 Event gets created in the DB, message gets sent to the right chat, the

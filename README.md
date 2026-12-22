@@ -10,6 +10,22 @@ redeploy.
 Run `/help` inside the bot for the full command reference - this README
 covers setup and architecture, not day-to-day usage.
 
+## Project layout (4.14)
+
+| File | What is in it |
+|---|---|
+| `main.py` | wiring: every handler, startup, the daily housekeeping task |
+| `handlers.py` | `/newevent`, `/editevent`, `/deleteevent`, `/notify`, `/shareevent`, `/waitlist`, the text router |
+| `users.py` | `/adduser`, `/updateuser`, `/listusers`, `/refreshusers` (`-all`) |
+| `stats.py` | `/stats` and its Users / Distribution screens, the owner report |
+| `owner.py` | owner commands: `/setsub`, `/updatefeature`, `/showtable`, `/lockbot`, `/version`, `/allchats` |
+| `subscription.py` | tier checks (`is_premium`, `has_feature`, `require_feature`), `/setsheet`, `/plan` |
+| `aliases.py`, `monitors.py` | `/alias`, `/monitor` |
+| `db.py` / `db_schema.py` | queries and helpers / CREATE TABLEs, seed rows, migrations, indexes |
+| `event_engine.py`, `keyboard.py` | the event buttons and the posts |
+| `help_system.py`, `help_details.py` | `/help` and `/help <command>` |
+| `tests/` | `test_handlers_*.py` by topic, helpers in `tests/handler_helpers.py` |
+
 ## Stack
 
 - Python 3.9+, [python-telegram-bot](https://github.com/python-telegram-bot/python-telegram-bot) 20.3
@@ -57,7 +73,7 @@ zone are chosen to minimize crossing lines.
 >   (`events_count_waitlist_joins`, created in `init_db`) adds the growth of
 >   `waitlist_data` to it, because entries are appended in several places; it is
 >   skipped on a SQLite build without JSON1 (the waitlist itself is unaffected).
-> - `sub_chats` is the one table of a hub's other chats: its aliases (`/setalias`), the monitored ones (`/addmonitor`, `is_monitored`) and the chats an event is shared to; `owner_chat_id` is the hub it belongs to.
+> - `sub_chats` is the one table of a hub's other chats: its aliases (`/alias add`), the monitored ones (`/monitor add`, `is_monitored`) and the chats an event is shared to; `owner_chat_id` is the hub it belongs to.
 > - `left_pending` holds people a refresh confirmed as gone whose departure hasn't reached the Google
 >   Sheet yet. `/refreshusers` deletes them from `main_group_users` immediately, so for someone with no
 >   `Users` row it is the only evidence left. Entries are dropped once the sheet has them; the stored
@@ -102,11 +118,8 @@ zone are chosen to minimize crossing lines.
 >   correctly as a raw SQL string comparison) - an event with no
 >   `created_date` at all is excluded from any specific period but
 >   still counted under "all time". Events closed before this
->   change has NULL `created_date`/`closed_date` in the DB (though the
->   same values already sit in the Sheet) - `scripts/backfill_event_dates.py`
->   is a one-time, safe-to-rerun script that copies them back from each
->   PRO hub's Events tab into the DB, only ever filling a `NULL`, never
->   overwriting an existing value.
+>   change has NULL `created_date`/`closed_date` in the DB (the same
+>   values still sit in the Sheet; the one-time script that copied them back was removed once it had been run).
 > - The `/lockbot` global emergency switch lives in `bot_settings` as the key `bot.locked`
 >   (`1`/`0`); the old single-row `bot_lock` table was folded into it and is dropped at startup (see
 >   [Global lock](#global-lock-and-command-destination-classification) below).
@@ -172,10 +185,6 @@ zone are chosen to minimize crossing lines.
 >   headcount written at Save & Close or at Cancel: going people plus every guest, from every chat;
 >   0 for an open event) against `event_users`, shows both numbers and how
 >   the database one is made up, and with `--apply` corrects only the wrong cells.
-> - `scripts/update_canceled_amounts.py` is that same check limited to events canceled before 4.9.0, which
->   wrote 0 into AMOUNT: it puts the headcount they had into column H (dry run unless `--apply`).
-> - `scripts/try_rich_message.py <chat_id>` is a live check of Telegram Rich Messages - run it once in a test
->   chat before `/hideability on` (it shows what only a screen can: folding, edits, going back to text).
 
 - **Gray** = SQLite table (single database, source of truth)
 - **Blue** = Control Sheet - **one** spreadsheet, shared across the whole bot
@@ -268,3 +277,10 @@ and enforced for the DM-only category via `utils.require_dm_only()`:
    DM wouldn't reach them where they need to respond.
 3. **DM only** (`/switchgroup`, `/start`, and every owner-only command) -
    calling one of these from a group gets an explicit rejection, not silence.
+
+## Command reference notes (4.14)
+
+- `/alias add|remove|list` (was `/setalias`, `/removealias`, `/listaliases`) and `/monitor add|remove|list` (was `/addmonitor`, `/removemonitor`, `/listmonitors`).
+- `/allchats [-pro | -c]` (was `/allgroups`, `/allchannels`), `/plan` (was `/status`).
+- `/events [open]`, `/forgetuser <user id>`, `/settings` (owner, DM), `/joinform answers [n]` and `/help <command>` are new.
+- `command_log` keeps 90 days (`COMMAND_LOG_RETENTION_DAYS`, pruned daily); `actions_outbox.last_error` says why a Sheets write failed.

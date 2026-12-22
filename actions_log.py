@@ -96,7 +96,7 @@ async def flush_once() -> int:
                     "with it as Editor; the rows wait in the outbox meanwhile") if denied else ""
             logger.error(f"Sheets Actions write failed for {hub} ({len(ids)} row(s)), next try in {pause:.0f} s: {e}{hint}")
             if not denied:
-                _failed(items)                    # no access is not the row's fault: it keeps waiting, it is not given up on
+                _failed(items, e)                 # no access is not the row's fault: it keeps waiting, it is not given up on
     return written
 
 
@@ -111,15 +111,17 @@ def _remove(ids) -> None:
         conn.commit()
 
 
-def _failed(items) -> None:
-    """Counts a failed try against each row; a row out of tries is dropped (and logged) so it cannot block the ones behind."""
+def _failed(items, error: Exception = None) -> None:
+    """Counts a failed try against each row (and keeps the reason in last_error); a row out of tries is dropped
+    (and logged) so it cannot block the ones behind."""
+    reason = str(error)[:300] if error is not None else None
     with get_connection() as conn:
         for row_id, row, attempts in items:
             if attempts + 1 >= MAX_ATTEMPTS:
                 logger.error(f"Giving up on the Actions row {row} after {MAX_ATTEMPTS} tries")
                 conn.execute("DELETE FROM actions_outbox WHERE id = ?", (row_id,))
             else:
-                conn.execute("UPDATE actions_outbox SET attempts = attempts + 1 WHERE id = ?", (row_id,))
+                conn.execute("UPDATE actions_outbox SET attempts = attempts + 1, last_error = ? WHERE id = ?", (reason, row_id))
         conn.commit()
 
 

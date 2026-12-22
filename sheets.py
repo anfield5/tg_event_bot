@@ -199,7 +199,7 @@ async def sync_users_sheet(chat_id, current_members: list, sheet_owner_chat_id=N
 
     `sheet_owner_chat_id`: which hub's spreadsheet to write to, if
     different from `chat_id` itself - needed for a monitored child chat
-    (see /addmonitor), which is never independently registered in
+    (see /monitor add), which is never independently registered in
     all_groups with its own PRO subscription/sheet_id. Rows are still
     correctly tagged with `chat_id` (the actual place these people are
     members of); only the SHEET LOOKUP uses `sheet_owner_chat_id`.

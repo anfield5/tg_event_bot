@@ -67,7 +67,8 @@ FORM_USAGE = (
     "/joinform remove <n>\n"
     "/joinform reorder <n> <m>                     - swap questions n and m\n"
     "/joinform preview [uk|en|es]                 - the form as a person sees it (in that language, translated)\n"
-    "/joinform retranslate                         - make the translations again"
+    "/joinform retranslate                         - make the translations again\n"
+    "/joinform answers [n]                         - the latest n (default 5) filled-in forms"
 )
 LINK_USAGE = (
     "/joinlink <main | alias | chat id>   - a one-time link to the form; after it the person gets an invitation to that chat\n"
@@ -245,6 +246,38 @@ def parse_question(rest: str):
     return text, choices, None
 
 
+ANSWERS_DEFAULT = 5
+ANSWERS_MAX = 15
+_ANSWER_CUT = 200
+
+
+def recent_answers(hub: str, limit: int = ANSWERS_DEFAULT):
+    """[(user_id, answered_at, target_chat_id, [(question_text, answer), ...])] - the hub's latest filled-in forms."""
+    with get_connection() as conn:
+        links = conn.execute(
+            "SELECT token, user_id, answered_at, target_chat_id FROM join_form_links "
+            "WHERE hub_chat_id = ? AND status IN ('answered', 'done') ORDER BY rowid DESC LIMIT ?", (hub, limit)).fetchall()
+        result = []
+        for token, user_id, answered_at, target in links:
+            rows = conn.execute(
+                "SELECT question_text, answer FROM join_form_responses WHERE token = ? ORDER BY id", (token,)).fetchall()
+            result.append((user_id, answered_at, target, rows))
+    return result
+
+
+def build_answers_text(items) -> str:
+    """Plain text, cut to fit one Telegram message."""
+    if not items:
+        return "Nobody has filled the form in yet."
+    blocks = []
+    for user_id, answered_at, target, rows in items:
+        lines = [f"👤 user {user_id} - {answered_at or 'no date'}"]
+        lines += [f"   {q}\n   → {(a or '')[:_ANSWER_CUT]}" for q, a in rows]
+        blocks.append("\n".join(lines))
+    text = f"The latest {len(items)} filled-in form(s):\n\n" + "\n\n".join(blocks)
+    return text if len(text) <= 3900 else text[:3880] + "\n... (cut - ask for fewer)"
+
+
 def _describe(questions, lang_note: str = "") -> str:
     if not questions:
         return "The form has no questions yet. Add one with /joinform add \"Question\"."
@@ -328,7 +361,7 @@ def _resolve_target(hub: str, value: str):
         if (alias and alias.lower() == low) or str(cid) == value.strip():
             return str(cid), alias or name or str(cid)
     aliases = ", ".join(sorted(a.lower() for _c, a, _n in rows if a)) or "none yet"
-    return None, f"No chat '{value}' here. Use main, an alias from /listaliases or a chat id this group knows (aliases: {aliases})."
+    return None, f"No chat '{value}' here. Use main, an alias from /alias list or a chat id this group knows (aliases: {aliases})."
 
 
 async def _can_invite(bot, chat_id):
@@ -361,7 +394,7 @@ async def _admin_gate(update, context, command, override_chat_id):
 
 @register_hub_command("joinform")
 async def joinform_command(update: Update, context: ContextTypes.DEFAULT_TYPE, override_chat_id: str = None):
-    """/joinform lang | list | add | edit | remove | reorder | preview | retranslate - the hub's one form. See the module docstring."""
+    """/joinform lang | list | add | edit | remove | reorder | preview | retranslate | answers - the hub's one form. See the module docstring."""
     hub = await _admin_gate(update, context, "joinform", override_chat_id)
     if hub is None:
         return
@@ -391,6 +424,12 @@ async def joinform_command(update: Update, context: ContextTypes.DEFAULT_TYPE, o
         for i, q in enumerate(questions, start=1):
             notes.append(f"{i}. " + (_translation_note(await ensure_translations(hub, q, force=True)) or "-"))
         await reply("\n".join(notes))
+    elif sub == "answers":
+        wanted = rest.strip()
+        if wanted and not (wanted.isdigit() and 1 <= int(wanted) <= ANSWERS_MAX):
+            await reply(f"{ICON_WARNING} Give a number from 1 to {ANSWERS_MAX}, e.g. /joinform answers 10")
+            return
+        await reply(build_answers_text(recent_answers(hub, int(wanted) if wanted else ANSWERS_DEFAULT)))
     elif sub in ("list", "preview"):
         head = "The form a person sees:" if sub == "preview" else "The join form:"
         shown, lang = questions, None

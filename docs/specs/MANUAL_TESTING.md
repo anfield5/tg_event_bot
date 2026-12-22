@@ -59,9 +59,9 @@ nobody thought the change touched.
 - [ ] **S11.** Run `/newevent` again in the same chat **immediately
   after S10** → **no** "there's already an active event" warning
   (previous one is genuinely closed, not stuck in verification).
-- [ ] **S12.** `/status` and `/stats` run **directly in the hub group**
+- [ ] **S12.** `/plan` and `/stats` run **directly in the hub group**
   → no group-name prefix (redundant there).
-- [ ] **S13.** `/status` run from a **DM** (with a group already
+- [ ] **S13.** `/plan` run from a **DM** (with a group already
   selected via `/switchgroup`) → reply is prefixed with `for <Group
   Name>` so it's obvious which group is being reported on.
 - [ ] **S14.** `/help` → main screen is short (bare command syntax +
@@ -148,7 +148,7 @@ executing all ~130 detailed scenarios every time isn't realistic.
 - [ ] Same toggle pattern works in **Users** section (`/updateuser`
   flags) and **Distribution** section (`/shareevent` flags).
 - [ ] Owner screen (`/help -o`) accordion: expanding `/updatefeature`'s
-  flags collapses `/allgroups`' flags if it was open, and vice versa -
+  flags collapses `/allchats`' flags if it was open, and vice versa -
   only one expanded at a time, ever.
 - [ ] Non-owner tapping an owner-screen toggle gets a "this section is
   owner-only" alert, not a crash or silent no-op.
@@ -159,7 +159,7 @@ executing all ~130 detailed scenarios every time isn't realistic.
 - [ ] Any hub command run from a DM (with a group selected) behaves
   **identically** to running it directly in that group - same tier,
   same data, same permissions (v3.31.0 added the group-name prefix to
-  `/status`/`/stats` specifically to make this verifiable; check other
+  `/plan`/`/stats` specifically to make this verifiable; check other
   commands too if you suspect a mismatch).
 
 ### Data model / Google Sheets

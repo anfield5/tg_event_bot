@@ -13,11 +13,10 @@ from subscription import require_premium
 from hub_resolver import resolve_hub_chat_id, register_hub_command
 
 
-@register_hub_command("addmonitor")
 async def addmonitor(update: Update, context: ContextTypes.DEFAULT_TYPE, override_chat_id: str = None):
     """
     Adds a group/channel for monitoring.
-    Usage: /addmonitor id_channel or /addmonitor id_group
+    Usage: /monitor add <chat_id>
     The bot must be added to the group/channel and the user must be admin in both
     the main group and the monitored group/channel.
     """
@@ -30,7 +29,7 @@ async def addmonitor(update: Update, context: ContextTypes.DEFAULT_TYPE, overrid
     args = context.args
     if len(args) < 1:
         await update.message.reply_text(
-            "❌ *Syntax error:* `/addmonitor <chat_id>`\\.",
+            "❌ *Syntax error:* `/monitor add <chat\\_id>`\\.",
             parse_mode="MarkdownV2",
         )
         return
@@ -68,7 +67,7 @@ async def addmonitor(update: Update, context: ContextTypes.DEFAULT_TYPE, overrid
             await update.message.reply_text(
                 "❌ Bot must be an *admin* in the target group/channel to monitor it \\- "
                 "Telegram only tells the bot about new members joining when it has admin rights there\\. "
-                "Please promote the bot, then re\\-run /addmonitor\\.",
+                "Please promote the bot, then re\\-run /monitor add\\.",
                 parse_mode="MarkdownV2",
             )
             return
@@ -81,7 +80,7 @@ async def addmonitor(update: Update, context: ContextTypes.DEFAULT_TYPE, overrid
         # either bypassing insecurely or silently rejecting a real admin.
         if user_id == GROUP_ANONYMOUS_BOT_ID:
             await update.message.reply_text(
-                "❌ Please disable \"Remain anonymous\" and re\\-run /addmonitor - "
+                "❌ Please disable \"Remain anonymous\" and re\\-run /monitor add - "
                 "your admin status in the target group/channel can't be verified anonymously\\.",
                 parse_mode="MarkdownV2",
             )
@@ -130,7 +129,7 @@ async def addmonitor(update: Update, context: ContextTypes.DEFAULT_TYPE, overrid
 
             if existing:
                 # A sub_chats row already exists for this (owner, chat_id)
-                # pair - possibly an alias-only row from /setalias. Turn on
+                # pair - possibly an alias-only row from /alias add. Turn on
                 # monitoring on that same row instead of inserting a second
                 # one, which would violate UNIQUE(owner_chat_id, chat_id).
                 cursor.execute(
@@ -159,11 +158,10 @@ async def addmonitor(update: Update, context: ContextTypes.DEFAULT_TYPE, overrid
         )
 
 
-@register_hub_command("removemonitor")
 async def removemonitor(update: Update, context: ContextTypes.DEFAULT_TYPE, override_chat_id: str = None):
     """
     Removes a group/channel from monitoring.
-    Usage: /removemonitor id_channel or /removemonitor id_group
+    Usage: /monitor remove <chat_id>
     """
     hub_chat_id = await resolve_hub_chat_id(update, context, "removemonitor", override_chat_id)
     if hub_chat_id is None:
@@ -174,7 +172,7 @@ async def removemonitor(update: Update, context: ContextTypes.DEFAULT_TYPE, over
     args = context.args
     if len(args) < 1:
         await update.message.reply_text(
-            "❌ *Syntax error:* `/removemonitor <chat_id>`\\.",
+            "❌ *Syntax error:* `/monitor remove <chat\\_id>`\\.",
             parse_mode="MarkdownV2",
         )
         return
@@ -219,7 +217,6 @@ async def removemonitor(update: Update, context: ContextTypes.DEFAULT_TYPE, over
     )
 
 
-@register_hub_command("listmonitors")
 async def listmonitors(update: Update, context: ContextTypes.DEFAULT_TYPE, override_chat_id: str = None):
     """
     Lists all monitored groups/channels belonging to THIS hub group.
@@ -255,3 +252,32 @@ async def listmonitors(update: Update, context: ContextTypes.DEFAULT_TYPE, overr
 
     text = f"{ICON_STATS} *Monitored Groups/Channels:*\n\n" + "\n\n".join(lines)
     await update.message.reply_text(text, parse_mode="MarkdownV2")
+
+
+MONITOR_USAGE = (
+    "📋 *Monitoring*\n"
+    "`/monitor add <chat\\_id>` \\- start tracking a group/channel\n"
+    "`/monitor remove <chat\\_id>` \\- stop tracking it\n"
+    "`/monitor list` \\- show everything that is tracked"
+)
+
+_MONITOR_ACTIONS = {
+    "add": "addmonitor",
+    "remove": "removemonitor", "rm": "removemonitor", "delete": "removemonitor",
+    "list": "listmonitors", "ls": "listmonitors",
+}
+
+
+@register_hub_command("monitor")
+async def monitor_command(update: Update, context: ContextTypes.DEFAULT_TYPE, override_chat_id: str = None):
+    """/monitor add|remove|list - one command for the three monitoring actions (replaces /addmonitor, /removemonitor, /listmonitors)."""
+    given = list(context.args or [])
+    action = _MONITOR_ACTIONS.get(given[0].lower()) if given else None
+    if action is None:
+        await update.message.reply_text(MONITOR_USAGE, parse_mode="MarkdownV2")
+        return
+    hub_chat_id = await resolve_hub_chat_id(update, context, "monitor", override_chat_id)
+    if hub_chat_id is None:
+        return
+    context.args = given[1:]
+    await globals()[action](update, context, override_chat_id=hub_chat_id)

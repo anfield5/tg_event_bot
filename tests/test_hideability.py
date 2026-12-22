@@ -595,7 +595,7 @@ class TestTelegramFloodControl:
 
     async def test_the_post_is_drawn_again_after_the_pause_not_left_stale(self, db_path):
         from telegram.error import RetryAfter
-        from tests.test_handlers_async import insert_event, MAIN_CHAT
+        from tests.handler_helpers import insert_event, MAIN_CHAT
         insert_event(db_path, event_id="ev1", chat_id=MAIN_CHAT)
         bot = make_bot()
         bot.edit_message_text = AsyncMock(side_effect=[RetryAfter(2), MagicMock()])
@@ -612,7 +612,7 @@ class TestTelegramFloodControl:
 
     async def test_a_burst_is_drawn_as_one_trailing_pass_after_a_gap(self, db_path):
         import asyncio
-        from tests.test_handlers_async import insert_event, MAIN_CHAT
+        from tests.handler_helpers import insert_event, MAIN_CHAT
         insert_event(db_path, event_id="ev1", chat_id=MAIN_CHAT)
         bot = make_bot()
         gaps = []

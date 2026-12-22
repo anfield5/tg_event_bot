@@ -9,7 +9,8 @@ Covered:
 No mocking needed here; these functions have zero side-effects.
 """
 
-from handlers import parse_event_args, parse_user_args, create_event_keyboard, parse_shareevent_args
+from handlers import parse_event_args, create_event_keyboard, parse_shareevent_args
+from users import parse_user_args
 from telegram import InlineKeyboardMarkup
 
 

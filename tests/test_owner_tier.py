@@ -15,7 +15,9 @@ import pytest
 sys.path.insert(0, ".")
 import db as db_module
 import handlers
+import stats
 import subscription
+import owner
 from tests.helpers import make_chat, make_user, make_message, make_update, make_context, make_bot
 
 OWNER_ID = 555
@@ -62,7 +64,7 @@ class TestUpdatefeatureLevelNames:
             chat = make_chat(chat_id=-999, chat_type="private")
             msg = make_message(chat=chat)
             upd = make_update(chat=chat, user=make_user(user_id=OWNER_ID), message=msg)
-            await subscription.updatefeature(upd, make_context(bot=make_bot(), args=["shareevent", "-minlevel", level]))
+            await owner.updatefeature(upd, make_context(bot=make_bot(), args=["shareevent", "-minlevel", level]))
         return msg.reply_text.call_args.args[0]
 
     async def test_owner_is_accepted(self, db_path):
@@ -81,10 +83,10 @@ class TestStatsOldFlagNoLongerOpensTheOwnerReport:
         chat = make_chat(chat_id=-999, chat_type="private")
         msg = make_message(chat=chat)
         upd = make_update(chat=chat, user=make_user(user_id=OWNER_ID), message=msg)
-        with patch("handlers.OWNER_USER_IDS", {OWNER_ID}):
-            await handlers.stats_command(upd, make_context(bot=make_bot(), args=["-a"]))
+        with patch("stats.OWNER_USER_IDS", {OWNER_ID}):
+            await stats.stats_command(upd, make_context(bot=make_bot(), args=["-a"]))
         texts = " ".join(c.args[0] for c in msg.reply_text.call_args_list if c.args)
-        assert "Bot added to groups" not in texts
+        assert "Bot\\-wide Stats" not in texts
 
 
 class TestStatsOwnerFlagForms:
@@ -94,13 +96,13 @@ class TestStatsOwnerFlagForms:
         chat = make_chat(chat_id=-999, chat_type="private")
         msg = make_message(chat=chat)
         upd = make_update(chat=chat, user=make_user(user_id=user_id), message=msg)
-        with patch("handlers.OWNER_USER_IDS", {OWNER_ID}):
-            await handlers.stats_command(upd, make_context(bot=make_bot(), args=[flag]))
+        with patch("stats.OWNER_USER_IDS", {OWNER_ID}):
+            await stats.stats_command(upd, make_context(bot=make_bot(), args=[flag]))
         return " ".join(c.args[0] for c in msg.reply_text.call_args_list if c.args)
 
     @pytest.mark.parametrize("flag", ["-o", "-owner"])
     async def test_owner_gets_the_report_with_either_form(self, db_path, flag):
-        assert "Bot added to groups" in await self._run(flag, OWNER_ID)
+        assert "Bot\\-wide Stats" in await self._run(flag, OWNER_ID)
 
     @pytest.mark.parametrize("flag", ["-o", "-owner"])
     async def test_non_owner_gets_total_silence_with_either_form(self, db_path, flag):

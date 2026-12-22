@@ -156,7 +156,7 @@ Forwards a synced sub-view of the active event to a child group/channel. Every e
 2. **`-clc` gating** — if `-clc`/`-clickability` was passed but the hub lacks the `clickability` feature → error, **the whole command** stops (even if every other flag is valid).
 3. **Active event** — must exist (`event_status IN (0, 1)`) in the chat the command was run from. Otherwise, "No active event found for this group".
 4. **`-limit` capacity check** — if the event has a `-limit` set, and the current headcount (hub + every existing share) has **already reached or exceeded** it → sharing is blocked entirely; a new group/channel can't be added until a slot frees up.
-5. **Target resolution** — first looked up as an alias (set via `/setalias`) for this hub; if not found, used literally as a chat_id.
+5. **Target resolution** — first looked up as an alias (set via `/alias add`) for this hub; if not found, used literally as a chat_id.
 6. **Can't share to itself** — if the resolved target equals the hub itself → error.
 7. **Share-count limit** (`get_feature_limit_for_chat(..., "shareevent")`) — if this (hub → target) pair has already reached the maximum number of shares allowed by the tier → error stating the limit. `None` = unlimited.
 8. **Already shared?** — if this event_id already has a row in `event_shares` for this target → error "already been added", a second one is never created (would need a separate removal mechanism first, if one exists).
@@ -186,7 +186,7 @@ Flags and the target **can appear in any order** — the parser first extracts e
 ### Alias vs numeric chat_id
 
 The target can be:
-- **An alias** (set up via `/setalias` for this hub) — resolved to a real chat_id before any further checks.
+- **An alias** (set up via `/alias add` for this hub) — resolved to a real chat_id before any further checks.
 - **A numeric chat_id directly** (`-1001234567890`) — used as-is.
 - **`@username`** — passed to `get_chat()` as-is; Telegram resolves it.
 

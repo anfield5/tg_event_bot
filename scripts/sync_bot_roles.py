@@ -20,7 +20,7 @@ Or target a single chat instead of every registered one:
 
 Needs BOT_TOKEN in the environment (same one the running bot uses) to
 call Telegram's API directly - this makes real network requests, unlike
-the DB-only backfill_event_dates.py script.
+a DB-only script (removed after its one-time run).
 """
 import sys
 import asyncio

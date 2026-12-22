@@ -12,6 +12,7 @@ import pytest
 
 sys.path.insert(0, ".")
 import subscription
+import owner
 import help_system
 from config import BOT_VERSION
 from utils import format_uptime
@@ -25,7 +26,7 @@ async def _run(chat_type="private", user_id=OWNER):
     msg = make_message(chat=chat)
     upd = make_update(chat=chat, user=make_user(user_id=user_id), message=msg)
     with patch("subscription.OWNER_USER_IDS", {OWNER}):
-        await subscription.version_command(upd, make_context(bot=make_bot()))
+        await owner.version_command(upd, make_context(bot=make_bot()))
     return msg
 
 
@@ -39,12 +40,12 @@ class TestVersionCommand:
             assert expected in text
 
     async def test_reports_the_version_it_is_actually_running(self):
-        with patch("subscription.BOT_VERSION", "9.8.7"):
+        with patch("owner.BOT_VERSION", "9.8.7"):
             msg = await _run()
         assert "9\\.8\\.7" in msg.reply_text.call_args.args[0]
 
     async def test_uptime_is_measured_from_the_process_start(self):
-        with patch("subscription.STARTED_AT", time.time() - 3700):
+        with patch("owner.STARTED_AT", time.time() - 3700):
             msg = await _run()
         assert "up 1h 1m" in msg.reply_text.call_args.args[0]
 
@@ -123,7 +124,7 @@ class TestVersionInBotconfig:
         fake_ss = _FakeSpreadsheet()
         with patch("sheets.CONTROL_SHEET_ID", "fake"), \
              patch("sheets.open_spreadsheet", new_callable=AsyncMock, return_value=fake_ss):
-            await subscription._push_control_sheet_botconfig()
+            await owner._push_control_sheet_botconfig()
 
         grid = fake_ss.worksheets["BOTCONFIG"].updates[0]
         assert grid[0][4] == "OWNER"

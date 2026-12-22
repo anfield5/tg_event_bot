@@ -3,7 +3,7 @@
 
   /who [hours] -ng            who changed to Not Going in the LAST event, within the last [hours]
   /who [hours] -l             who left the main group and every monitored chat, within the last [hours]
-  /who [hours] -l -c <where>  the same, for one chat: an alias from /listaliases, "main" or "all"
+  /who [hours] -l -c <where>  the same, for one chat: an alias from /alias list, "main" or "all"
 
 `hours` is optional: without it the report covers the last 6 hours (utils.WHO_DEFAULT_HOURS).
 
@@ -48,7 +48,7 @@ USAGE = (
     f"  hours is optional - the last {WHO_DEFAULT_HOURS} h when left out\n"
     "  /who 48 -ng          who changed to Not Going in the last event (last 48 h)\n"
     f"  /who -l              who left the main group and every monitored chat (last {WHO_DEFAULT_HOURS} h)\n"
-    "  /who 48 -l -c kids   only the chat with alias 'kids' (see /listaliases); main = the main group"
+    "  /who 48 -l -c kids   only the chat with alias 'kids' (see /alias list); main = the main group"
 )
 
 
@@ -94,7 +94,7 @@ def resolve_scope(hub_chat_id, chat_value):
     """
     Which chats a report covers. The main group is NOT an alias or a monitor (it is the hub itself, and
     /refreshusers -all already handles it first), so it has the reserved name "main"; "all" is the main group
-    plus every monitored chat. Anything else is an alias from /listaliases or a chat id known to this hub.
+    plus every monitored chat. Anything else is an alias from /alias list or a chat id known to this hub.
 
     -> (scope, None) or (None, error text); scope = {"is_all", "chats": {chat_id: label},
        "unmonitored": {chat_id}, "labels": {chat_id: label for every chat this hub knows}}.
@@ -121,7 +121,7 @@ def resolve_scope(hub_chat_id, chat_value):
     cid = hub if (low == MAIN or value == hub) else (by_alias.get(low) or (value if value in known else None))
     if cid is None:
         aliases = ", ".join(sorted(by_alias)) or "none yet"
-        return None, f"No chat '{value}' here. Use main, all, or an alias from /listaliases (aliases: {aliases})."
+        return None, f"No chat '{value}' here. Use main, all, or an alias from /alias list (aliases: {aliases})."
     if cid == hub:
         return {"is_all": False, "chats": {hub: MAIN}, "unmonitored": set(), "labels": labels}, None
     label, monitored = known[cid]
@@ -344,7 +344,7 @@ async def who_command(update: Update, context: ContextTypes.DEFAULT_TYPE, overri
         await _warn(error)
         return
     if parsed["left"] and scope["unmonitored"]:
-        await _warn("That chat isn't monitored, so nobody's departures are tracked there. Add it with /addmonitor first.")
+        await _warn("That chat isn't monitored, so nobody's departures are tracked there. Add it with /monitor add first.")
         return
 
     since = datetime.now() - timedelta(hours=parsed["hours"])

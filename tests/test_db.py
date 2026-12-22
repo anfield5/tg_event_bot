@@ -9,6 +9,7 @@ since those functions accept an optional path argument.
 """
 
 import sqlite3
+import db
 import pytest
 from datetime import datetime, timedelta
 from db import (
@@ -1597,3 +1598,36 @@ class TestBotLockMigration:
         assert conn.execute("SELECT name FROM sqlite_master WHERE name='bot_lock'").fetchone() is None
         conn.close()
 
+
+
+class TestCommandLogRetention:
+    def _log(self, db_path, command, stamp):
+        db.log_command_usage("-1", 7, command, f"/{command}", stamp, db_path=db_path)
+
+    def test_old_rows_go_and_recent_ones_stay(self, db_path):
+        now = datetime(2026, 12, 22, 12, 0, 0)
+        self._log(db_path, "old", "01.09.2026 10:00:00.000")      # 112 days ago
+        self._log(db_path, "edge", "23.09.2026 10:00:00.000")     # 90 days and a bit: still kept
+        self._log(db_path, "recent", "20.12.2026 10:00:00.000")
+        self._log(db_path, "lastyear", "30.12.2025 10:00:00.000")  # the year decides before the day
+        assert db.prune_command_log(90, db_path=db_path, now=now) == 2
+        conn = sqlite3.connect(db_path)
+        left = sorted(r[0] for r in conn.execute("SELECT command FROM command_log"))
+        conn.close()
+        assert left == ["edge", "recent"]
+
+    def test_nothing_to_remove_is_zero(self, db_path):
+        assert db.prune_command_log(90, db_path=db_path) == 0
+
+
+class TestOutboxLastError:
+    def test_an_old_outbox_table_gets_the_column(self, tmp_path):
+        path = str(tmp_path / "old.db")
+        conn = sqlite3.connect(path)
+        conn.execute("CREATE TABLE actions_outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, hub_chat_id TEXT NOT NULL, "
+                     "row_json TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, created_at TEXT)")
+        conn.commit(); conn.close()
+        init_db(db_path=path)
+        conn = sqlite3.connect(path)
+        assert "last_error" in [r[1] for r in conn.execute("PRAGMA table_info(actions_outbox)")]
+        conn.close()

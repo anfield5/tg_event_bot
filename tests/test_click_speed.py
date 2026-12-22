@@ -16,7 +16,7 @@ sys.path.insert(0, ".")
 import actions_log
 import handlers
 from tests.helpers import make_bot, make_callback_update, make_context, make_user
-from tests.test_handlers_async import FakeSpreadsheet, MAIN_CHAT, insert_event
+from tests.handler_helpers import FakeSpreadsheet, MAIN_CHAT, insert_event
 
 ROW = ["ev1", "GOING", "alice", "1", "22.11.2026 10:00:00.000", MAIN_CHAT]
 
@@ -148,6 +148,17 @@ class TestOutbox:
         await flush(ss, wait_over=False)
         await flush(ss, wait_over=False)
         assert ws.append_rows.await_count == 1, "inside the pause Google is not called again"
+
+    async def test_the_reason_of_a_failed_try_is_kept_in_the_outbox(self, db_path):
+        actions_log.queue_action(MAIN_CHAT, ["a"])
+        ss = FakeSpreadsheet()
+        ws = await ss.worksheet("Actions")
+        ws.append_rows = AsyncMock(side_effect=RuntimeError("quota exceeded"))
+        await flush(ss)
+        conn = sqlite3.connect(db_path)
+        attempts, reason = conn.execute("SELECT attempts, last_error FROM actions_outbox").fetchone()
+        conn.close()
+        assert attempts == 1 and reason == "quota exceeded"
 
     async def test_no_access_to_the_sheet_never_drops_rows_and_says_what_to_do(self, db_path, caplog):
         actions_log.queue_action(MAIN_CHAT, ["keep me"])

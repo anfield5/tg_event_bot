@@ -11,34 +11,43 @@ from telegram.ext import (
 from telegram.request import HTTPXRequest
 from actions_log import run_flusher as run_actions_flusher
 from config import TELEGRAM_TOKEN, TELEGRAM_PROXY, BOT_VERSION, CONTROL_SHEET_ID, OWNER_USER_IDS, logger
-from db import init_db, track_user, register_chat_added, register_chat_removed, update_chat_role, log_command_usage, is_bot_locked
+from db import init_db, track_user, register_chat_added, register_chat_removed, update_chat_role, log_command_usage, is_bot_locked, prune_command_log, COMMAND_LOG_RETENTION_DAYS
 from utils import get_admin_contact
 from hub_resolver import hub_pick_callback_handler, start_command, switchgroup_command
 from handlers import (
     help_command, help_callback_handler, help_back_handler, upgrade_info_callback_handler, userid, chatid,
     newevent, deleteevent, deleteevent_callback_handler, editevent,
     notify,
-    updateuser, listusers, refreshusers, adduser,
     shareevent, waitlist_command,
-    setalias, removealias, listalias,
-    addmonitor, removemonitor, listmonitors,
+    alias_command,
+    monitor_command,
     button_handler,
     global_text_router,
+)
+from users import updateuser, listusers, refreshusers, adduser
+from stats import (
     stats_command,
     stats_users_callback_handler,
     stats_distribution_callback_handler,
     stats_back_callback_handler,
 )
 from subscription import (
-    setsub, setsheet, status_command, allgroups_command, allgroups_page_callback_handler,
-    allchannels_command, allchannels_page_callback_handler, updatefeature, lockbot, version_command, showtable,
-    _push_control_sheet_main, _push_control_sheet_channels, _push_control_sheet_botconfig,
+    setsheet, plan_command,
+    _push_control_sheet_main, _push_control_sheet_channels,
     _push_control_sheet_chats_log,
+)
+from owner import (
+    setsub, allchats_command, allgroups_page_callback_handler, allchannels_page_callback_handler,
+    updatefeature, lockbot, version_command, showtable, _push_control_sheet_botconfig,
 )
 from utils import now2ddmmyy
 from who import who_command
 from reopen import reopen_command, reopen_callback_handler
+from events_overview import events_command
+from forgetuser import forgetuser_command, forgetuser_callback_handler
+from settings_view import settings_command
 from hideability import hideability_command
+import asyncio
 import joinform
 import geminimodel
 
@@ -194,7 +203,20 @@ async def on_chat_member_update(update, context):
 async def _on_startup(application):
     """Runs once after the bot initializes: starts the writer of the Actions tab (actions_log.py), then syncs the Control Sheet."""
     application.create_task(run_actions_flusher())
+    application.create_task(_run_daily_maintenance())
     await _sync_control_sheet_on_startup(application)
+
+
+async def _run_daily_maintenance():
+    """Once at start and then every 24 h: drops command_log rows older than the retention."""
+    while True:
+        try:
+            removed = await asyncio.to_thread(prune_command_log)
+            if removed:
+                logger.info(f"command_log: {removed} row(s) older than {COMMAND_LOG_RETENTION_DAYS} days removed")
+        except Exception as e:
+            logger.error(f"command_log cleanup failed: {e}")
+        await asyncio.sleep(24 * 3600)
 
 
 async def _sync_control_sheet_on_startup(application):
@@ -346,6 +368,7 @@ def main():
     app.add_handler(CallbackQueryHandler(stats_back_callback_handler, pattern="^statsback_"))
     app.add_handler(CallbackQueryHandler(deleteevent_callback_handler, pattern="^delev(pick|yes|no)_"))
     app.add_handler(CallbackQueryHandler(reopen_callback_handler, pattern="^reopen_"))
+    app.add_handler(CallbackQueryHandler(forgetuser_callback_handler, pattern="^forget(yes|no)_"))
     app.add_handler(CallbackQueryHandler(joinform.choice_callback, pattern="^jfc_"))
     app.add_handler(CallbackQueryHandler(joinform.language_callback, pattern="^jfl_"))
     app.add_handler(CallbackQueryHandler(geminimodel.geminimodel_callback, pattern="^gm_"))
@@ -381,14 +404,10 @@ def main():
     app.add_handler(CommandHandler("waitlist",     waitlist_command))
 
     # 4. Alias subsystem
-    app.add_handler(CommandHandler("setalias",    setalias))
-    app.add_handler(CommandHandler("removealias", removealias))
-    app.add_handler(CommandHandler("listaliases",  listalias))
+    app.add_handler(CommandHandler("alias", alias_command))
 
     # 5. Monitor subsystem
-    app.add_handler(CommandHandler("addmonitor",    addmonitor))
-    app.add_handler(CommandHandler("removemonitor", removemonitor))
-    app.add_handler(CommandHandler("listmonitors",  listmonitors))
+    app.add_handler(CommandHandler("monitor", monitor_command))
 
     # 6. Subscription control (owner-only, checked inside setsub itself)
     app.add_handler(CommandHandler("setsub", setsub))
@@ -398,15 +417,17 @@ def main():
     app.add_handler(CommandHandler("showtable", showtable))
     app.add_handler(CommandHandler("updatefeature", updatefeature))
     app.add_handler(CommandHandler("setsheet", setsheet))
-    app.add_handler(CommandHandler("status", status_command))
+    app.add_handler(CommandHandler("plan", plan_command))
     app.add_handler(CommandHandler("stats", stats_command))
     app.add_handler(CommandHandler("who", who_command))
     app.add_handler(CommandHandler("reopen", reopen_command))
+    app.add_handler(CommandHandler("events", events_command))
+    app.add_handler(CommandHandler("forgetuser", forgetuser_command))
+    app.add_handler(CommandHandler("settings", settings_command))
     app.add_handler(CommandHandler("hideability", hideability_command))
     app.add_handler(CommandHandler("joinform", joinform.joinform_command))
     app.add_handler(CommandHandler("joinlink", joinform.joinlink_command))
-    app.add_handler(CommandHandler("allgroups", allgroups_command))
-    app.add_handler(CommandHandler("allchannels", allchannels_command))
+    app.add_handler(CommandHandler("allchats", allchats_command))
 
     # 5. Text message router (extra player input + @everyone)
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, global_text_router))

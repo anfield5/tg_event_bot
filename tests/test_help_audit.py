@@ -125,7 +125,7 @@ class TestHelpAudit:
     async def test_owner_screen_keeps_dm_only_commands_apart_from_the_rest(self, db_path):
         texts = await _gather(OWNER)
         everything = "\n".join(_plain(texts[f"owner-{c}"]) for c, _ in help_system.OWNER_HELP_CATEGORIES)
-        for dm_only in ("/setsub", "/lockbot", "/allgroups", "/allchannels", "/updatefeature", "/showtable", "/version", "/geminimodel"):
+        for dm_only in ("/setsub", "/lockbot", "/allchats", "/updatefeature", "/showtable", "/version", "/geminimodel"):
             assert re.search(rf"^🔒 {dm_only}\b", everything, re.M), dm_only
         for anywhere in ("/stats", "/deleteevent", "/reopen", "/hideability"):
             assert re.search(rf"^🌐 {anywhere}\b", everything, re.M), anywhere
@@ -134,7 +134,7 @@ class TestHelpAudit:
         texts = await _gather(OWNER)
         expected = {"settings": ("/lockbot", "/reopen", "/hideability"),
                     "access": ("/setsub", "/updatefeature"),
-                    "data": ("/allgroups", "/allchannels", "/showtable", "/deleteevent"),
+                    "data": ("/allchats", "/showtable", "/deleteevent"),
                     "utility": ("/stats", "/geminimodel", "/version")}
         for cat, commands in expected.items():
             text = _plain(texts[f"owner-{cat}"])

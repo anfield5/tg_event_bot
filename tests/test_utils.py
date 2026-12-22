@@ -150,11 +150,11 @@ class TestCommandDestinationClassification:
         type_2 = {k for k, v in COMMAND_DESTINATION_TYPE.items() if v == 2}
         assert type_2 == {"newevent", "editevent", "deleteevent", "shareevent", "notify"}
 
-    def test_type_3_commands_are_exactly_these_eleven(self):
+    def test_type_3_commands_are_exactly_these_twelve(self):
         type_3 = {k for k, v in COMMAND_DESTINATION_TYPE.items() if v == 3}
         assert type_3 == {
-            "switchgroup", "start", "lockbot", "allgroups",
-            "allchannels", "updatefeature", "setsub", "setsheet", "showtable", "version", "geminimodel",
+            "switchgroup", "start", "lockbot", "allchats",
+            "updatefeature", "setsub", "setsheet", "showtable", "version", "geminimodel", "settings",
         }
 
     def test_no_command_is_both_type_2_and_type_3(self):
@@ -216,15 +216,15 @@ class TestCommandDestinationTypeMatchesRealCode:
     TYPE_3_FUNCTIONS = {
         "switchgroup": ("switchgroup_command", "hub_resolver.py"),
         "start": ("start_command", "hub_resolver.py"),
-        "lockbot": ("lockbot", "subscription.py"),
-        "allgroups": ("allgroups_command", "subscription.py"),
-        "allchannels": ("allchannels_command", "subscription.py"),
-        "updatefeature": ("updatefeature", "subscription.py"),
-        "setsub": ("setsub", "subscription.py"),
+        "lockbot": ("lockbot", "owner.py"),
+        "allchats": ("allchats_command", "owner.py"),
+        "updatefeature": ("updatefeature", "owner.py"),
+        "setsub": ("setsub", "owner.py"),
         "setsheet": ("setsheet", "subscription.py"),
-        "showtable": ("showtable", "subscription.py"),
-        "version": ("version_command", "subscription.py"),
+        "showtable": ("showtable", "owner.py"),
+        "version": ("version_command", "owner.py"),
         "geminimodel": ("geminimodel_command", "geminimodel.py"),
+        "settings": ("settings_command", "settings_view.py"),
     }
 
     def _get_function_source(self, filename, function_name):
@@ -244,8 +244,8 @@ class TestCommandDestinationTypeMatchesRealCode:
             "TYPE_3_FUNCTIONS in this test must be kept in sync with COMMAND_DESTINATION_TYPE"
 
     @pytest.mark.parametrize("command_key", [
-        "switchgroup", "start", "lockbot", "allgroups",
-        "allchannels", "updatefeature", "setsub", "setsheet", "showtable",
+        "switchgroup", "start", "lockbot", "allchats",
+        "updatefeature", "setsub", "setsheet", "showtable", "settings",
     ])
     def test_type_3_command_actually_calls_require_dm_only(self, command_key):
         function_name, filename = self.TYPE_3_FUNCTIONS[command_key]

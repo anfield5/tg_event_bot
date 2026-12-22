@@ -136,7 +136,7 @@ def to_rich_html(text: str, paragraphs: bool = True, body_paragraph: bool = True
     marked list is a <details> block of its own; the blank lines that separate them in the plain post are not turned into
     <br> (they doubled the gaps - a <details> block and a <p> have their own spacing). `paragraphs=False` is the earlier
     <br>-only form, `body_paragraph=False` puts the names of a list straight into the <details> instead of in a <p> - both kept
-    for scripts/try_rich_message.py to compare the layouts on a real screen.
+    for comparing the layouts on a real screen.
     """
     def plain(chunk, edge):
         if paragraphs:

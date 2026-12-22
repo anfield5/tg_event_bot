@@ -12,6 +12,7 @@ from gspread.exceptions import WorksheetNotFound
 
 sys.path.insert(0, ".")
 import handlers
+import users
 import sheets
 from tests.helpers import make_chat, make_user, make_message, make_update, make_context, make_bot
 
@@ -187,8 +188,8 @@ class TestRefreshCommandsShowAnIncompleteSync:
         chat = make_chat(chat_id=-100123)
         msg = make_message(chat=chat)
         upd = make_update(chat=chat, message=msg)
-        with patch("handlers.sync_users_sheet", new_callable=AsyncMock, return_value=synced):
-            await handlers.refreshusers(upd, make_context(bot=_bot(), args=[]))
+        with patch("users.sync_users_sheet", new_callable=AsyncMock, return_value=synced):
+            await users.refreshusers(upd, make_context(bot=_bot(), args=[]))
         return msg.reply_text.call_args.args[0]
 
     async def test_refreshusers_warns_when_the_sync_was_incomplete(self, db_path):
@@ -210,8 +211,8 @@ class TestRefreshCommandsShowAnIncompleteSync:
         msg = make_message(chat=chat)
         upd = make_update(chat=chat, user=make_user(user_id=1), message=msg)
         ctx = make_context(bot=_bot(), args=[])
-        with patch("handlers.sync_users_sheet", new_callable=AsyncMock, return_value=synced):
-            await handlers.refresh_all_chats(upd, ctx)
+        with patch("users.sync_users_sheet", new_callable=AsyncMock, return_value=synced):
+            await users.refresh_all_chats(upd, ctx)
         final = msg.reply_text.call_args_list[-1]
         text = final.args[0] if final.args else final.kwargs.get("text", "")
         if not text and ctx.bot.edit_message_text.called:
@@ -392,8 +393,8 @@ class TestRefreshCommandsRecordPeopleWhoLeft:
         chat = make_chat(chat_id=-100123)
         msg = make_message(chat=chat)
         sync = AsyncMock(return_value=synced)
-        with patch("handlers.sync_users_sheet", sync):
-            await handlers.refreshusers(make_update(chat=chat, message=msg), make_context(bot=_bot_where_777_left(), args=[]))
+        with patch("users.sync_users_sheet", sync):
+            await users.refreshusers(make_update(chat=chat, message=msg), make_context(bot=_bot_where_777_left(), args=[]))
         return sync
 
     async def test_refreshusers_hands_the_confirmed_leaver_to_the_sheet_sync(self, db_path):
@@ -413,8 +414,8 @@ class TestRefreshCommandsRecordPeopleWhoLeft:
         await self._refreshusers(db_path, False)                      # nothing is tracked any more after this
         chat = make_chat(chat_id=-100123)
         sync = AsyncMock(return_value=True)
-        with patch("handlers.sync_users_sheet", sync):
-            await handlers.refreshusers(make_update(chat=chat, message=make_message(chat=chat)),
+        with patch("users.sync_users_sheet", sync):
+            await users.refreshusers(make_update(chat=chat, message=make_message(chat=chat)),
                                         make_context(bot=_bot_where_777_left(), args=[]))
         assert [l[0] for l in sync.call_args.kwargs["left_members"]] == ["777"]
         assert db_module.get_pending_left("-100123") == []
@@ -431,8 +432,8 @@ class TestRefreshCommandsRecordPeopleWhoLeft:
 
         chat = make_chat(chat_id=-100123, chat_type="supergroup")
         sync = AsyncMock(return_value=True)
-        with patch("handlers.sync_users_sheet", sync):
-            await handlers.refresh_all_chats(make_update(chat=chat, user=make_user(user_id=1), message=make_message(chat=chat)),
+        with patch("users.sync_users_sheet", sync):
+            await users.refresh_all_chats(make_update(chat=chat, user=make_user(user_id=1), message=make_message(chat=chat)),
                                            make_context(bot=_bot_where_777_left(), args=[]))
         by_chat = {c.args[0]: c.kwargs for c in sync.call_args_list}
         assert [l[0] for l in by_chat["-200"]["left_members"]] == ["777"]

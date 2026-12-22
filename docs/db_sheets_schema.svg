@@ -319,6 +319,8 @@
 <rect x="627.0" y="1091" width="218" height="18" fill="#D3D1C7" opacity="0.35"/>
 <text x="636.0" y="1100" font-size="9.5" font-weight="400" fill="#2C2C2A" dominant-baseline="central">attempts</text>
 <text x="636.0" y="1118" font-size="9.5" font-weight="400" fill="#2C2C2A" dominant-baseline="central">created_at</text>
+<rect x="627.0" y="1127" width="218" height="18" fill="#D3D1C7" opacity="0.35"/>
+<text x="636.0" y="1136" font-size="9.5" font-weight="400" fill="#2C2C2A" dominant-baseline="central">last_error</text>
 <text x="64.0" y="712" font-size="9" font-weight="400" fill="#5F5E5A" dominant-baseline="central">+ share_notgoing_visibility</text>
 <text x="64.0" y="723" font-size="9" font-weight="400" fill="#5F5E5A" dominant-baseline="central">+ share_waitlist_visibility</text>
 <text x="350.0" y="1166" font-size="9" font-weight="400" fill="#5F5E5A" dominant-baseline="central">key bot.locked = the /lockbot switch (was the bot_lock table)</text>

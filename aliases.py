@@ -16,7 +16,6 @@ from subscription import require_premium
 from hub_resolver import resolve_hub_chat_id, register_hub_command
 
 
-@register_hub_command("setalias")
 async def setalias(update: Update, context: ContextTypes.DEFAULT_TYPE, override_chat_id: str = None):
     """Binds a custom alias to a Telegram Chat ID."""
     hub_chat_id = await resolve_hub_chat_id(update, context, "setalias", override_chat_id)
@@ -28,7 +27,7 @@ async def setalias(update: Update, context: ContextTypes.DEFAULT_TYPE, override_
     args = context.args
     if len(args) < 2:
         await update.message.reply_text(
-            "❌ *Syntax error:* Usage: `/setalias [id_group/id_channel] [aliasname]`",
+            "❌ *Syntax error:* Usage: `/alias add <chat\\_id> <name>`",
             parse_mode="MarkdownV2",
         )
         return
@@ -82,7 +81,7 @@ async def setalias(update: Update, context: ContextTypes.DEFAULT_TYPE, override_
 
     if user_id == GROUP_ANONYMOUS_BOT_ID:
         await update.message.reply_text(
-            "Please disable \"Remain anonymous\" and re\\-run /setalias \\- your admin status in the "
+            "Please disable \"Remain anonymous\" and re\\-run /alias add \\- your admin status in the "
             "target group/channel can't be verified anonymously",
             parse_mode="MarkdownV2",
         )
@@ -131,7 +130,7 @@ async def setalias(update: Update, context: ContextTypes.DEFAULT_TYPE, override_
         try:
             if existing_row is not None:
                 # A sub_chats row already exists for this (owner, chat_id)
-                # pair - it just came from /addmonitor (is_monitored=1,
+                # pair - it just came from /monitor add (is_monitored=1,
                 # alias still NULL). Set the alias on that same row instead
                 # of inserting a second one, which would violate
                 # UNIQUE(owner_chat_id, chat_id).
@@ -150,7 +149,7 @@ async def setalias(update: Update, context: ContextTypes.DEFAULT_TYPE, override_
             # and UNIQUE(owner_chat_id, chat_id) - so two different hubs can
             # freely reuse the same alias name for different targets. The
             # SELECT checks above already cover the common case; this is
-            # just a safety net against a race (two concurrent /setalias
+            # just a safety net against a race (two concurrent /alias add
             # calls from the SAME hub for the same name/target).
             await update.message.reply_text(
                 f"{ICON_WARNING} That alias name or target is already in use for this group\\. Pick a different name\\.",
@@ -164,7 +163,6 @@ async def setalias(update: Update, context: ContextTypes.DEFAULT_TYPE, override_
     )
 
 
-@register_hub_command("removealias")
 async def removealias(update: Update, context: ContextTypes.DEFAULT_TYPE, override_chat_id: str = None):
     """Removes an alias from the routing table."""
     hub_chat_id = await resolve_hub_chat_id(update, context, "removealias", override_chat_id)
@@ -176,7 +174,7 @@ async def removealias(update: Update, context: ContextTypes.DEFAULT_TYPE, overri
     args = context.args
     if not args:
         await update.message.reply_text(
-            "❌ *Syntax error:* Usage: `/removealias [aliasname]`", parse_mode="MarkdownV2"
+            "❌ *Syntax error:* Usage: `/alias remove <name>`", parse_mode="MarkdownV2"
         )
         return
 
@@ -212,7 +210,6 @@ async def removealias(update: Update, context: ContextTypes.DEFAULT_TYPE, overri
     )
 
 
-@register_hub_command("listaliases")
 async def listalias(update: Update, context: ContextTypes.DEFAULT_TYPE, override_chat_id: str = None):
     """Shows all active routing aliases belonging to THIS hub group."""
     hub_chat_id = await resolve_hub_chat_id(update, context, "listaliases", override_chat_id)
@@ -253,3 +250,33 @@ async def listalias(update: Update, context: ContextTypes.DEFAULT_TYPE, override
 
     text = "📋 *Distribution Routes:*\n\n" + "\n\n".join(blocks)
     await update.message.reply_text(text, parse_mode="MarkdownV2")
+
+
+ALIAS_USAGE = (
+    "📋 *Aliases*\n"
+    "`/alias add <chat\\_id> <name>` \\- bind a short name to a group/channel\n"
+    "`/alias remove <name>` \\- remove it\n"
+    "`/alias list` \\- show all aliases"
+)
+
+_ALIAS_ACTIONS = {
+    "add": "setalias", "set": "setalias",
+    "remove": "removealias", "rm": "removealias", "delete": "removealias",
+    "list": "listalias", "ls": "listalias",
+}
+
+
+@register_hub_command("alias")
+async def alias_command(update: Update, context: ContextTypes.DEFAULT_TYPE, override_chat_id: str = None):
+    """/alias add|remove|list - one command for the three alias actions (replaces /setalias, /removealias, /listaliases)."""
+    given = list(context.args or [])
+    action = _ALIAS_ACTIONS.get(given[0].lower()) if given else None
+    if action is None:
+        await update.message.reply_text(ALIAS_USAGE, parse_mode="MarkdownV2")
+        return
+    # Resolve the group first, with the full arguments: a DM picker stores them and replays this very command.
+    hub_chat_id = await resolve_hub_chat_id(update, context, "alias", override_chat_id)
+    if hub_chat_id is None:
+        return
+    context.args = given[1:]
+    await globals()[action](update, context, override_chat_id=hub_chat_id)

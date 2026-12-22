@@ -438,4 +438,4 @@ class TestHelpMentions:
     def test_owner_help_lists_commands_that_also_work_in_groups_under_their_own_header(self, seeded_db):
         import help_system
         data = help_system._build_owner_help_text("data")
-        assert "🌐 /deleteevent" in data and "🔒 /allgroups" in data
+        assert "🌐 /deleteevent" in data and "🔒 /allchats" in data

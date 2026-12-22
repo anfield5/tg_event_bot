@@ -16,7 +16,7 @@ import handlers
 import utils
 from utils import GROUP_ANONYMOUS_BOT_ID
 from tests.helpers import make_bot, make_chat, make_context, make_message, make_update, make_user
-from tests.test_handlers_async import _make_fake_button_query
+from tests.handler_helpers import _make_fake_button_query
 
 HUB = "-100"
 

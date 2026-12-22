@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 sys.path.insert(0, ".")
 import handlers
 from tests.helpers import make_bot, make_callback_update, make_context, make_user
-from tests.test_handlers_async import FakeSpreadsheet, MAIN_CHAT, insert_event, insert_event_user
+from tests.handler_helpers import FakeSpreadsheet, MAIN_CHAT, insert_event, insert_event_user
 
 
 async def save_and_close(db_path):

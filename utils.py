@@ -38,16 +38,15 @@ COMMAND_DESTINATION_TYPE = {
     "lockbot":        3,
     "version":        3,
     "geminimodel":    3,
-    "allgroups":      3,
-    "allchannels":    3,
+    "settings":       3,
+    "allchats":       3,
     "updatefeature":  3,
     "setsub":         3,
     "setsheet":       3,
     "showtable":      3,
     # Everything else not listed here is Type 1 (the default) - e.g.
     # adduser, updateuser, listusers, refreshusers,
-    # help, waitlist, userid, chatid, setalias, removealias,
-    # listaliases, addmonitor, removemonitor, listmonitors, status,
+    # help, waitlist, userid, chatid, alias, monitor, plan,
     # stats, who.
 }
 
@@ -295,3 +294,8 @@ def pop_extra_player_prompt(update, context):
             return {"event_id": pending["event_id"], "actor_id": pending.get("actor_id"),
                     "actor_name": pending.get("actor_name")}
     return None
+
+
+def _str_or_none(value):
+    """Telegram objects can hold None (or, in tests, anything) where the DB wants text."""
+    return value if isinstance(value, str) and value else None
