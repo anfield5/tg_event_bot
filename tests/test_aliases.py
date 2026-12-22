@@ -94,12 +94,12 @@ class TestSetAlias:
         assert [r[4] for r in rows(db_path)] == ["tv"]
 
     async def test_a_chat_that_was_added_as_a_monitor_gets_its_alias_on_the_same_row(self, db_path, pro):
-        sql(db_path, "INSERT INTO sub_chats (chat_id, chat_type, chat_name, owner_chat_id, is_monitored) VALUES (?, 'group', 'Target Group', ?, 1)", TARGET, HUB)
+        sql(db_path, "INSERT INTO hub_chats (chat_id, chat_type, chat_name, owner_chat_id, is_monitored) VALUES (?, 'group', 'Target Group', ?, 1)", TARGET, HUB)
         await call(aliases.setalias, [TARGET, "tv"])
         assert rows(db_path) == [(TARGET, "group", "Target Group", HUB, "tv", 1)]
 
     async def test_two_hubs_may_use_the_same_alias_for_different_chats(self, db_path, pro):
-        sql(db_path, "INSERT INTO sub_chats (chat_id, owner_chat_id, alias) VALUES ('-900', '-999', 'tv')")
+        sql(db_path, "INSERT INTO hub_chats (chat_id, owner_chat_id, alias) VALUES ('-900', '-999', 'tv')")
         await call(aliases.setalias, [TARGET, "tv"])
         assert sorted((r[3], r[4]) for r in rows(db_path)) == [("-100123", "tv"), ("-999", "tv")]
 
@@ -120,7 +120,7 @@ class TestSetAlias:
 
 class TestRemoveAlias:
     def alias(self, db_path, name="tv", monitored=0, owner=HUB, chat=TARGET):
-        sql(db_path, "INSERT INTO sub_chats (chat_id, chat_type, chat_name, owner_chat_id, alias, is_monitored) VALUES (?, 'group', 'Target Group', ?, ?, ?)",
+        sql(db_path, "INSERT INTO hub_chats (chat_id, chat_type, chat_name, owner_chat_id, alias, is_monitored) VALUES (?, 'group', 'Target Group', ?, ?, ?)",
             chat, owner, name, monitored)
 
     async def test_it_needs_a_name(self, db_path, pro):
@@ -155,10 +155,10 @@ class TestListAliases:
         assert "No aliases configured" in (await call(aliases.listalias, []))[0]
 
     async def test_it_lists_alias_type_name_and_id_of_this_hubs_aliases_only(self, db_path, pro):
-        sql(db_path, "INSERT INTO sub_chats (chat_id, owner_chat_id, alias) VALUES (?, ?, 'tv')", TARGET, HUB)
-        sql(db_path, "INSERT INTO sub_chats (chat_id, owner_chat_id, alias) VALUES ('-300', NULL, 'old')")
-        sql(db_path, "INSERT INTO sub_chats (chat_id, owner_chat_id, alias) VALUES ('-400', '-999', 'theirs')")
-        sql(db_path, "INSERT INTO sub_chats (chat_id, chat_type, owner_chat_id, is_monitored) VALUES ('-500', 'group', ?, 1)", HUB)
+        sql(db_path, "INSERT INTO hub_chats (chat_id, owner_chat_id, alias) VALUES (?, ?, 'tv')", TARGET, HUB)
+        sql(db_path, "INSERT INTO hub_chats (chat_id, owner_chat_id, alias) VALUES ('-300', NULL, 'old')")
+        sql(db_path, "INSERT INTO hub_chats (chat_id, owner_chat_id, alias) VALUES ('-400', '-999', 'theirs')")
+        sql(db_path, "INSERT INTO hub_chats (chat_id, chat_type, owner_chat_id, is_monitored) VALUES ('-500', 'group', ?, 1)", HUB)
         bot = bot_with(ALL_GOOD, chat=MagicMock(title="Big_TV (HD)", type="channel"))
         text = (await call(aliases.listalias, [], bot))[0]
         assert "Aliasname: tv" in text and "Type: Public Channel" in text and "Name: Big\\_TV \\(HD\\)" in text and "ID: \\-200555" in text
@@ -166,17 +166,17 @@ class TestListAliases:
         assert "theirs" not in text and "-500" not in text
 
     async def test_a_group_is_shown_as_a_group(self, db_path, pro):
-        sql(db_path, "INSERT INTO sub_chats (chat_id, owner_chat_id, alias) VALUES (?, ?, 'tv')", TARGET, HUB)
+        sql(db_path, "INSERT INTO hub_chats (chat_id, owner_chat_id, alias) VALUES (?, ?, 'tv')", TARGET, HUB)
         assert "Type: Group" in (await call(aliases.listalias, []))[0]
 
     async def test_a_chat_the_bot_can_no_longer_see_is_marked_not_dropped(self, db_path, pro):
-        sql(db_path, "INSERT INTO sub_chats (chat_id, owner_chat_id, alias) VALUES (?, ?, 'tv')", TARGET, HUB)
+        sql(db_path, "INSERT INTO hub_chats (chat_id, owner_chat_id, alias) VALUES (?, ?, 'tv')", TARGET, HUB)
         bot = bot_with(ALL_GOOD, chat_error=True)
         text = (await call(aliases.listalias, [], bot))[0]
         assert "Name: Node Disconnected" in text and "Type: Unknown" in text and "Aliasname: tv" in text
 
     async def test_a_username_target_is_looked_up_by_name(self, db_path, pro):
-        sql(db_path, "INSERT INTO sub_chats (chat_id, owner_chat_id, alias) VALUES ('@news', ?, 'n')", HUB)
+        sql(db_path, "INSERT INTO hub_chats (chat_id, owner_chat_id, alias) VALUES ('@news', ?, 'n')", HUB)
         bot = bot_with(ALL_GOOD)
         await call(aliases.listalias, [], bot)
         bot.get_chat.assert_awaited_once_with("@news")

@@ -68,8 +68,8 @@ def _seed_all_features(cursor):
          "Requires monitored chats, which can only ever be configured via /monitor add (itself PRO-only) - so this is functionally inert on FREE regardless."),
         ("aliases", "Aliases (/alias add, remove, list)", "PRO", None,
          "Custom short names for child groups/channels, used with /shareevent."),
-        ("owner_overview", "/allchats (view everything the bot is in)", "OWNER", None,
-         "Lists every group/channel the bot is in, paginated, with an optional -pro filter on /allchats."),
+        ("owner_overview", "/allgroups, /allchannels (view everything the bot is in)", "OWNER", None,
+         "Lists every group/channel the bot is in, paginated, with an optional -pro filter on /allgroups."),
         ("version", "/version (running bot version)", "OWNER", None,
          "Owner-only and DM-only. Shows the running bot version, when it started (and the uptime), and the "
          "Python / python-telegram-bot versions. Gated on OWNER_USER_IDS, not chat admin status - the tier "
@@ -128,6 +128,13 @@ def _seed_all_features(cursor):
 
 def _create_schema(cursor):
     """Renames of old tables (they must precede the CREATEs) and every CREATE TABLE IF NOT EXISTS + seed rows."""
+    # 4.15: two tables got clearer names. An existing database is renamed in place (data and indexes are kept);
+    # this must run before any CREATE TABLE IF NOT EXISTS below, which would otherwise create empty new tables.
+    for old, new in (("main_group_users", "hub_users"), ("sub_chats", "hub_chats"), ("monitored_chats", "hub_chats")):
+        have = {r[0] for r in cursor.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        if old in have and new not in have:
+            cursor.execute(f"ALTER TABLE {old} RENAME TO {new}")
+
     # Migration: rename legacy 'chat_settings' -> 'main_chat_settings' if the
     # old table exists and the new one doesn't. This MUST run before the
     # CREATE TABLE IF NOT EXISTS below - unlike a same-named-table migration
@@ -327,21 +334,21 @@ def _create_schema(cursor):
         )
     """)
 
-    # Migration: rename legacy 'chat_users' table to 'main_group_users' if a
+    # Migration: rename legacy 'chat_users' table to 'hub_users' if a
     # bot upgrading from before this rename still has the old table (and the
     # new one doesn't exist yet) - this must run BEFORE the CREATE TABLE IF
-    # NOT EXISTS below, otherwise that would create an empty main_group_users
+    # NOT EXISTS below, otherwise that would create an empty hub_users
     # and silently orphan all the old data.
     cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='chat_users'")
     has_legacy_table = cursor.fetchone() is not None
-    cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='main_group_users'")
+    cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='hub_users'")
     has_new_table = cursor.fetchone() is not None
     if has_legacy_table and not has_new_table:
-        cursor.execute("ALTER TABLE chat_users RENAME TO main_group_users")
+        cursor.execute("ALTER TABLE chat_users RENAME TO hub_users")
 
     # Main registry of known users across chat environments
     cursor.execute("""
-        CREATE TABLE IF NOT EXISTS main_group_users (
+        CREATE TABLE IF NOT EXISTS hub_users (
             chat_id TEXT,
             username TEXT,
             user_id TEXT NOT NULL,
@@ -449,20 +456,20 @@ def _create_schema(cursor):
     # entirely different chats) without colliding. UNIQUE(owner_chat_id,
     # chat_id) means one row per (hub, target chat) pair - a chat can be
     # aliased, monitored, or both, but always through the same single row.
-    # Rename: 'sub_groups' -> 'sub_chats' - the old name implied "only
+    # Rename: 'sub_groups' -> 'hub_chats' - the old name implied "only
     # groups", but this table has always covered both groups and channels
     # (see chat_type). Must run before CREATE TABLE IF NOT EXISTS, since
-    # 'sub_chats' is a brand new name that "IF NOT EXISTS" would happily
+    # 'hub_chats' is a brand new name that "IF NOT EXISTS" would happily
     # create empty alongside the still-existing old table.
     cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='sub_groups'")
     has_sub_groups = cursor.fetchone() is not None
-    cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='sub_chats'")
+    cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='hub_chats'")
     has_sub_chats = cursor.fetchone() is not None
     if has_sub_groups and not has_sub_chats:
-        cursor.execute("ALTER TABLE sub_groups RENAME TO sub_chats")
+        cursor.execute("ALTER TABLE sub_groups RENAME TO hub_chats")
 
     cursor.execute("""
-        CREATE TABLE IF NOT EXISTS sub_chats (
+        CREATE TABLE IF NOT EXISTS hub_chats (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             chat_id TEXT,
             owner_chat_id TEXT DEFAULT NULL,
@@ -493,7 +500,7 @@ def _create_schema(cursor):
 
 def _migrate_schema(cursor):
     """One-time, idempotent upgrades of a database written by an older version, oldest first."""
-    # -2. main_group_users: migrate from the old (chat_id, username)
+    # -2. hub_users: migrate from the old (chat_id, username)
     # primary key to (chat_id, user_id) - username is not a stable
     # Telegram identity (can be changed, and once released, reused by a
     # completely different person), which caused a real bug: a stale
@@ -503,14 +510,14 @@ def _migrate_schema(cursor):
     # only permanent identity, so it's now required (NOT NULL) - rows
     # that could never resolve one are simply not persisted at all
     # anymore, rather than lingering as permanently-stuck stubs.
-    cursor.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='main_group_users'")
+    cursor.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='hub_users'")
     _mgu_row = cursor.fetchone()
     if _mgu_row and "PRIMARY KEY (chat_id, username)" in (_mgu_row[0] or ""):
-        cursor.execute("ALTER TABLE main_group_users RENAME TO main_group_users_old")
+        cursor.execute("ALTER TABLE hub_users RENAME TO main_group_users_old")
         cursor.execute("PRAGMA table_info(main_group_users_old)")
         _old_cols = {c[1] for c in cursor.fetchall()}
         cursor.execute("""
-            CREATE TABLE main_group_users (
+            CREATE TABLE hub_users (
                 chat_id TEXT,
                 username TEXT,
                 user_id TEXT NOT NULL,
@@ -545,7 +552,7 @@ def _migrate_schema(cursor):
                 if not str(user_id).lstrip("-").isdigit():
                     continue
                 cursor.execute("""
-                    INSERT OR REPLACE INTO main_group_users
+                    INSERT OR REPLACE INTO hub_users
                         (chat_id, username, user_id, status, first_name, last_name)
                     VALUES (?, ?, ?, ?, ?, ?)
                 """, (chat_id, username, user_id, status, first_name, last_name))
@@ -696,30 +703,30 @@ def _migrate_schema(cursor):
     if "date_bot_removed" in bot_log_cols and "date_bot_remove" not in bot_log_cols:
         cursor.execute("ALTER TABLE all_chats_bot_log RENAME COLUMN date_bot_removed TO date_bot_remove")
 
-    # 0b. Add `chat_type`/`chat_name` to sub_chats if it exists from an
+    # 0b. Add `chat_type`/`chat_name` to hub_chats if it exists from an
     # earlier version of this same migration that predates them.
-    cursor.execute("PRAGMA table_info(sub_chats)")
+    cursor.execute("PRAGMA table_info(hub_chats)")
     sg_cols = [c[1] for c in cursor.fetchall()]
     if "chat_type" not in sg_cols:
-        cursor.execute("ALTER TABLE sub_chats ADD COLUMN chat_type TEXT DEFAULT NULL")
+        cursor.execute("ALTER TABLE hub_chats ADD COLUMN chat_type TEXT DEFAULT NULL")
     if "chat_name" not in sg_cols:
-        cursor.execute("ALTER TABLE sub_chats ADD COLUMN chat_name TEXT DEFAULT NULL")
+        cursor.execute("ALTER TABLE hub_chats ADD COLUMN chat_name TEXT DEFAULT NULL")
 
-    # 1. Add `status` column to main_group_users if missing (old schema)
-    cursor.execute("PRAGMA table_info(main_group_users)")
+    # 1. Add `status` column to hub_users if missing (old schema)
+    cursor.execute("PRAGMA table_info(hub_users)")
     main_group_users_cols = [col[1] for col in cursor.fetchall()]
     if "status" not in main_group_users_cols:
-        cursor.execute("ALTER TABLE main_group_users ADD COLUMN status TEXT DEFAULT 'active'")
+        cursor.execute("ALTER TABLE hub_users ADD COLUMN status TEXT DEFAULT 'active'")
 
-    # 2. Add `user_id` column to main_group_users if missing
+    # 2. Add `user_id` column to hub_users if missing
     if "user_id" not in main_group_users_cols:
-        cursor.execute("ALTER TABLE main_group_users ADD COLUMN user_id TEXT DEFAULT NULL")
+        cursor.execute("ALTER TABLE hub_users ADD COLUMN user_id TEXT DEFAULT NULL")
 
-    # 2b. Add `first_name`/`last_name` columns to main_group_users if missing
+    # 2b. Add `first_name`/`last_name` columns to hub_users if missing
     if "first_name" not in main_group_users_cols:
-        cursor.execute("ALTER TABLE main_group_users ADD COLUMN first_name TEXT DEFAULT NULL")
+        cursor.execute("ALTER TABLE hub_users ADD COLUMN first_name TEXT DEFAULT NULL")
     if "last_name" not in main_group_users_cols:
-        cursor.execute("ALTER TABLE main_group_users ADD COLUMN last_name TEXT DEFAULT NULL")
+        cursor.execute("ALTER TABLE hub_users ADD COLUMN last_name TEXT DEFAULT NULL")
 
     # 3. Add `event_date` column to events if missing
     cursor.execute("PRAGMA table_info(events)")
@@ -841,11 +848,11 @@ def _migrate_schema(cursor):
         cursor.execute("ALTER TABLE events ADD COLUMN closed_date TEXT DEFAULT NULL")
 
     # 4. Rename legacy status value 'frozen' → 'passive'
-    cursor.execute("UPDATE main_group_users SET status = 'passive' WHERE status = 'frozen'")
+    cursor.execute("UPDATE hub_users SET status = 'passive' WHERE status = 'frozen'")
 
     # 5. event_users: add first_name/last_name if missing (Variant B
     # unification - the display name now travels directly with each
-    # row instead of needing a separate main_group_users lookup at
+    # row instead of needing a separate hub_users lookup at
     # render time, which is exactly the fragility class fixed for the
     # Not Going list earlier this session).
     cursor.execute("PRAGMA table_info(event_users)")
@@ -891,7 +898,7 @@ def _migrate_schema(cursor):
         """)
 
     # 0a12. left_pending - people a refresh confirmed as gone whose departure hasn't reached the
-    # Google Sheet yet. /refreshusers deletes them from main_group_users right away, so for someone
+    # Google Sheet yet. /refreshusers deletes them from hub_users right away, so for someone
     # with no Users row (never synced - e.g. they joined and left between two refreshes) this is the
     # ONLY remaining evidence; if the sheet write fails it must survive until a later refresh succeeds.
     # left_at is fixed at first detection, so a retry produces identical dates (no duplicate log rows).

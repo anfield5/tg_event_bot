@@ -282,7 +282,7 @@ FLAGS = {
         "default": None,
         "description": "filters the list to PRO-tier groups only. No default - a presence-only filter; omitted means every group is shown, not a specific fallback value",
         "gated_by_feature": None,
-        "used_in": ["allchats"],
+        "used_in": ["allgroups"],
     },
     # clickability is deliberately declared LAST - it's a cross-cutting
     # flag shared by 3 commands, and should always render AFTER each
@@ -317,7 +317,7 @@ COMMANDS = {
     "refreshusers":  {"label": "/refreshusers -all", "owner_only": False},
     "hideability":   {"label": "/hideability",   "owner_only": False},
     "updatefeature": {"label": "/updatefeature", "owner_only": True},
-    "allchats":      {"label": "/allchats",      "owner_only": True},
+    "allgroups":     {"label": "/allgroups",     "owner_only": True},
 }
 
 

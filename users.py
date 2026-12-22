@@ -80,7 +80,7 @@ async def updateuser(update: Update, context: ContextTypes.DEFAULT_TYPE, overrid
         admins_cache = None
         for username in usernames:
             cursor.execute(
-                "SELECT user_id FROM main_group_users WHERE chat_id = ? AND username = ?",
+                "SELECT user_id FROM hub_users WHERE chat_id = ? AND username = ?",
                 (chat_id, username),
             )
             existing = cursor.fetchone()
@@ -187,11 +187,11 @@ async def listusers(update: Update, context: ContextTypes.DEFAULT_TYPE, override
         cursor = conn.cursor()
         if status_filter:
             cursor.execute(
-                "SELECT username, status, user_id FROM main_group_users WHERE chat_id = ? AND status = ?",
+                "SELECT username, status, user_id FROM hub_users WHERE chat_id = ? AND status = ?",
                 (chat_id, status_filter),
             )
         else:
-            cursor.execute("SELECT username, status, user_id FROM main_group_users WHERE chat_id = ?", (chat_id,))
+            cursor.execute("SELECT username, status, user_id FROM hub_users WHERE chat_id = ?", (chat_id,))
         rows = cursor.fetchall()
 
     if not rows:
@@ -216,7 +216,7 @@ async def adduser(update: Update, context: ContextTypes.DEFAULT_TYPE, override_c
     Usage: /adduser <user_id|username> [user_id|username ...] [--chat_id chat_id | --monitor name]
 
     --chat_id / --monitor are how this feeds a monitored child group or
-    channel's entry in main_group_users (there's no other way to populate
+    channel's entry in hub_users (there's no other way to populate
     it for a chat the bot doesn't otherwise see button clicks/messages in -
     see /refreshusers -all, which reads exactly these rows per monitor
     chat_id to sync the Google Sheets Users tab for that place).
@@ -265,7 +265,7 @@ async def adduser(update: Update, context: ContextTypes.DEFAULT_TYPE, override_c
             with get_connection() as conn:
                 cursor = conn.cursor()
                 cursor.execute(
-                    "SELECT chat_id FROM sub_chats WHERE chat_name = ? AND is_monitored = 1 "
+                    "SELECT chat_id FROM hub_chats WHERE chat_name = ? AND is_monitored = 1 "
                     "AND (owner_chat_id = ? OR owner_chat_id IS NULL)",
                     (monitor_name, chat_id),
                 )
@@ -322,7 +322,7 @@ async def adduser(update: Update, context: ContextTypes.DEFAULT_TYPE, override_c
                         username = member.user.username or member.user.first_name or f"user{target_user_id}"
                         with get_connection() as conn:
                             already = conn.execute(
-                                "SELECT 1 FROM main_group_users WHERE chat_id = ? AND user_id = ?",
+                                "SELECT 1 FROM hub_users WHERE chat_id = ? AND user_id = ?",
                                 (target_chat_id, target_user_id),
                             ).fetchone() is not None
                         track_user(
@@ -370,7 +370,7 @@ async def adduser(update: Update, context: ContextTypes.DEFAULT_TYPE, override_c
                         resolved_username = match.username or match.first_name or target_username
                         with get_connection() as conn:
                             already = conn.execute(
-                                "SELECT 1 FROM main_group_users WHERE chat_id = ? AND user_id = ?",
+                                "SELECT 1 FROM hub_users WHERE chat_id = ? AND user_id = ?",
                                 (target_chat_id, resolved_user_id),
                             ).fetchone() is not None
                         track_user(
@@ -475,7 +475,7 @@ async def refreshusers(update: Update, context: ContextTypes.DEFAULT_TYPE, overr
     with get_connection() as conn:
         cursor = conn.cursor()
         cursor.execute(
-            "SELECT username, user_id, status FROM main_group_users WHERE chat_id = ?", (chat_id,)
+            "SELECT username, user_id, status FROM hub_users WHERE chat_id = ?", (chat_id,)
         )
         rows = cursor.fetchall()
 
@@ -541,7 +541,7 @@ async def refreshusers(update: Update, context: ContextTypes.DEFAULT_TYPE, overr
             # refresh cycle (they just haven't been tracked under it yet), so
             # deleting by the string alone could hit the wrong row entirely.
             cursor.executemany(
-                "DELETE FROM main_group_users WHERE chat_id = ? AND user_id = ?",
+                "DELETE FROM hub_users WHERE chat_id = ? AND user_id = ?",
                 [(chat_id, uid) for uid in removed],
             )
             conn.commit()
@@ -552,7 +552,7 @@ async def refreshusers(update: Update, context: ContextTypes.DEFAULT_TYPE, overr
         # ── 2. Add missing chat administrators as 'active' ──────────────────────
         added = []
         try:
-            cursor.execute("SELECT username FROM main_group_users WHERE chat_id = ?", (chat_id,))
+            cursor.execute("SELECT username FROM hub_users WHERE chat_id = ?", (chat_id,))
             already_tracked = {r[0] for r in cursor.fetchall()}
 
             for admin_member in admins:
@@ -674,7 +674,7 @@ async def refresh_all_chats(update: Update, context: ContextTypes.DEFAULT_TYPE, 
     with get_connection() as conn:
         cursor = conn.cursor()
         cursor.execute(
-            "SELECT chat_id, chat_type, chat_name FROM sub_chats WHERE is_monitored = 1 AND (owner_chat_id = ? OR owner_chat_id IS NULL)",
+            "SELECT chat_id, chat_type, chat_name FROM hub_chats WHERE is_monitored = 1 AND (owner_chat_id = ? OR owner_chat_id IS NULL)",
             (chat_id,),
         )
         monitors = cursor.fetchall()
@@ -685,7 +685,7 @@ async def refresh_all_chats(update: Update, context: ContextTypes.DEFAULT_TYPE, 
     # the same whether called directly from the hub or via a DM override.
     # The middle tuple field (chat_type) is never actually read anywhere
     # in the loop below - it's only there so this entry has the same
-    # shape as the sub_chats query result above it gets prepended to.
+    # shape as the hub_chats query result above it gets prepended to.
     try:
         hub_chat_obj = await context.bot.get_chat(int(chat_id) if str(chat_id).lstrip("-").isdigit() else chat_id)
         hub_chat_name = hub_chat_obj.title or chat_id
@@ -724,7 +724,7 @@ async def refresh_all_chats(update: Update, context: ContextTypes.DEFAULT_TYPE, 
 
                 # Local sync for monitored group (remove departed, add admins)
                 cursor_mon.execute(
-                    "SELECT username, user_id, status FROM main_group_users WHERE chat_id = ?",
+                    "SELECT username, user_id, status FROM hub_users WHERE chat_id = ?",
                     (monitor_chat_id,),
                 )
                 monitor_rows = cursor_mon.fetchall()
@@ -767,7 +767,7 @@ async def refresh_all_chats(update: Update, context: ContextTypes.DEFAULT_TYPE, 
                     # Deletes by user_id, NOT username - see /refreshusers'
                     # own fix for the full reused-username reasoning.
                     cursor_mon.executemany(
-                        "DELETE FROM main_group_users WHERE chat_id = ? AND user_id = ?",
+                        "DELETE FROM hub_users WHERE chat_id = ? AND user_id = ?",
                         [(monitor_chat_id, uid) for uid in monitor_removed],
                     )
                     conn_mon.commit()
@@ -779,7 +779,7 @@ async def refresh_all_chats(update: Update, context: ContextTypes.DEFAULT_TYPE, 
                 # monitor_admins fetched above, no second API call.
                 monitor_added = []
                 try:
-                    cursor_mon.execute("SELECT username FROM main_group_users WHERE chat_id = ?", (monitor_chat_id,))
+                    cursor_mon.execute("SELECT username FROM hub_users WHERE chat_id = ?", (monitor_chat_id,))
                     monitor_tracked = {r[0] for r in cursor_mon.fetchall()}
 
                     for admin_member in monitor_admins:

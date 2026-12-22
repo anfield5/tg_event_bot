@@ -37,7 +37,7 @@ from subscription import (
     _push_control_sheet_chats_log,
 )
 from owner import (
-    setsub, allchats_command, allgroups_page_callback_handler, allchannels_page_callback_handler,
+    setsub, allgroups_command, allchannels_command, allgroups_page_callback_handler, allchannels_page_callback_handler,
     updatefeature, lockbot, version_command, showtable, _push_control_sheet_botconfig,
 )
 from utils import now2ddmmyy
@@ -116,7 +116,7 @@ async def track_command_interaction(update, context):
     user as tracked, the same way a Going/Not Going click already does.
 
     The point: previously, purely informational commands like /help never
-    left any trace in main_group_users at all - only actual event
+    left any trace in hub_users at all - only actual event
     interactions or /refreshusers did. That made older groups (added
     before all_groups existed) invisible for the DM hub-resolution
     backfill unless someone happened to click an event button. Now ANY
@@ -427,7 +427,8 @@ def main():
     app.add_handler(CommandHandler("hideability", hideability_command))
     app.add_handler(CommandHandler("joinform", joinform.joinform_command))
     app.add_handler(CommandHandler("joinlink", joinform.joinlink_command))
-    app.add_handler(CommandHandler("allchats", allchats_command))
+    app.add_handler(CommandHandler("allgroups", allgroups_command))
+    app.add_handler(CommandHandler("allchannels", allchannels_command))
 
     # 5. Text message router (extra player input + @everyone)
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, global_text_router))

@@ -1,6 +1,6 @@
 """
-/alias, /monitor, /allchats and /plan: the commands that replaced /setalias /removealias /listaliases,
-/addmonitor /removemonitor /listmonitors, /allgroups /allchannels and /status. The old names must be gone from
+/alias, /monitor and /plan: the commands that replaced /setalias /removealias /listaliases,
+/addmonitor /removemonitor /listmonitors and /status. The old names must be gone from
 the bot, and the new ones must reach the same behaviour, from a group and from a DM.
 """
 from pathlib import Path
@@ -19,8 +19,7 @@ from tests.helpers import make_bot, make_chat, make_context, make_message, make_
 from tests.handler_helpers import insert_premium
 
 HUB, OWNER = "-100123", 555
-OLD_NAMES = ("setalias", "removealias", "listaliases", "addmonitor", "removemonitor", "listmonitors",
-             "allgroups", "allchannels", "status")
+OLD_NAMES = ("setalias", "removealias", "listaliases", "addmonitor", "removemonitor", "listmonitors", "status")
 
 
 def group_call(args, chat_id=-100123):
@@ -41,7 +40,7 @@ class TestOldNamesAreGone:
         main_text = Path("main.py").read_text(encoding="utf-8")
         registered = set(re.findall(r'CommandHandler\("([a-z]+)"', main_text))
         assert registered.isdisjoint(OLD_NAMES), registered & set(OLD_NAMES)
-        assert {"alias", "monitor", "allchats", "plan"} <= registered
+        assert {"alias", "monitor", "plan"} <= registered
 
     def test_none_of_them_is_registered_for_the_dm_group_picker(self):
         assert set(hub_resolver.HUB_COMMAND_REGISTRY).isdisjoint(OLD_NAMES)
@@ -68,7 +67,7 @@ class TestAlias:
             upd, ctx, msg = group_call(args)
             ctx.bot = bot
             await aliases.alias_command(upd, ctx)
-        assert rows(db_path, "SELECT alias, chat_id FROM sub_chats WHERE alias IS NOT NULL") == [("kids", "-100999")]
+        assert rows(db_path, "SELECT alias, chat_id FROM hub_chats WHERE alias IS NOT NULL") == [("kids", "-100999")]
         upd, ctx, msg = group_call(["list"])
         ctx.bot = bot
         await aliases.alias_command(upd, ctx)
@@ -76,7 +75,7 @@ class TestAlias:
         upd, ctx, msg = group_call(["remove", "kids"])
         ctx.bot = bot
         await aliases.alias_command(upd, ctx)
-        assert rows(db_path, "SELECT alias FROM sub_chats WHERE alias IS NOT NULL") == []
+        assert rows(db_path, "SELECT alias FROM hub_chats WHERE alias IS NOT NULL") == []
 
     async def test_without_a_valid_action_the_usage_is_shown_and_nothing_changes(self, db_path):
         insert_premium(db_path, chat_id=HUB)
@@ -84,7 +83,7 @@ class TestAlias:
             upd, ctx, msg = group_call(args)
             await aliases.alias_command(upd, ctx)
             assert "/alias add" in msg.reply_text.call_args.args[0]
-        assert rows(db_path, "SELECT * FROM sub_chats") == []
+        assert rows(db_path, "SELECT * FROM hub_chats") == []
 
     async def test_the_action_word_is_case_insensitive_and_has_short_forms(self, db_path):
         insert_premium(db_path, chat_id=HUB)
@@ -103,7 +102,7 @@ class TestAlias:
             insert_premium(db_path, chat_id=cid)
             conn = sqlite3.connect(db_path)
             conn.execute("UPDATE all_groups SET chat_name=? WHERE chat_id=?", (name, cid))
-            conn.execute("INSERT INTO sub_chats (chat_id, alias, owner_chat_id) VALUES (?, ?, ?)", (f"-9{cid[-3:]}", f"a{cid[-3:]}", cid))
+            conn.execute("INSERT INTO hub_chats (chat_id, alias, owner_chat_id) VALUES (?, ?, ?)", (f"-9{cid[-3:]}", f"a{cid[-3:]}", cid))
             conn.commit(); conn.close()
         bot = make_bot()
         bot.get_chat_member = AsyncMock(return_value=MagicMock(status="administrator"))
@@ -146,55 +145,12 @@ class TestMonitor:
         insert_premium(db_path, chat_id=HUB)
         upd, ctx, msg = group_call(["remove", "-100555"])
         await monitors.monitor_command(upd, ctx)
-        assert rows(db_path, "SELECT * FROM sub_chats") == []
+        assert rows(db_path, "SELECT * FROM hub_chats") == []
 
     async def test_free_group_is_told_it_is_pro(self, db_path):
         upd, ctx, msg = group_call(["list"], chat_id=-100777)
         await monitors.monitor_command(upd, ctx)
         assert "PRO" in msg.reply_text.call_args.args[0]
-
-
-class TestAllChats:
-    async def call(self, args, user_id=OWNER, chat_type="private"):
-        chat = make_chat(chat_id=-999 if chat_type != "private" else 999, chat_type=chat_type)
-        msg = make_message(chat=chat)
-        upd = make_update(chat=chat, user=make_user(user_id=user_id), message=msg)
-        with patch("subscription.OWNER_USER_IDS", {OWNER}):
-            await owner.allchats_command(upd, make_context(args=args))
-        return msg
-
-    def seed(self, db_path):
-        conn = sqlite3.connect(db_path)
-        conn.execute("INSERT INTO all_groups (chat_id, chat_name, type, visibility) VALUES ('-1','Football','PRO','public')")
-        conn.execute("INSERT INTO all_groups (chat_id, chat_name, type, visibility) VALUES ('-2','Basketball','FREE','private')")
-        conn.execute("INSERT INTO all_channels (chat_id, chat_name, visibility) VALUES ('-3','News','public')")
-        conn.commit(); conn.close()
-
-    async def test_groups_by_default(self, db_path):
-        self.seed(db_path)
-        text = (await self.call([])).reply_text.call_args.args[0]
-        assert "Football" in text and "Basketball" in text and "News" not in text
-
-    async def test_pro_filter(self, db_path):
-        self.seed(db_path)
-        text = (await self.call(["-pro"])).reply_text.call_args.args[0]
-        assert "Football" in text and "Basketball" not in text
-
-    async def test_channels_with_c(self, db_path):
-        self.seed(db_path)
-        text = (await self.call(["-c"])).reply_text.call_args.args[0]
-        assert "News" in text and "Football" not in text
-
-    async def test_an_unknown_option_is_refused_and_lists_nothing(self, db_path):
-        self.seed(db_path)
-        text = (await self.call(["-zzz"])).reply_text.call_args.args[0]
-        assert "Unknown option" in text and "Football" not in text
-
-    async def test_a_non_owner_gets_silence_and_a_group_gets_the_dm_only_message(self, db_path):
-        self.seed(db_path)
-        assert (await self.call([], user_id=1)).reply_text.await_count == 0
-        text = (await self.call([], chat_type="supergroup")).reply_text.call_args.args[0]
-        assert "/allchats" in text and "DM" in text
 
 
 class TestPlan:

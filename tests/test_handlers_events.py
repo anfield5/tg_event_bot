@@ -291,8 +291,8 @@ class TestNotify:
         # Insert an event + two users; neither has responded
         insert_event(db_path, chat_id="-100123")
         conn = sqlite3.connect(db_path)
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100123','alice','1','active')")
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100123','bob',  '2','active')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100123','alice','1','active')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100123','bob',  '2','active')")
         conn.commit()
         conn.close()
 
@@ -317,7 +317,7 @@ class TestNotify:
             going=json.dumps(["alice (111)"]),
         )
         conn = sqlite3.connect(db_path)
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100123','alice','111','active')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100123','alice','111','active')")
         conn.commit()
         conn.close()
 
@@ -1757,7 +1757,7 @@ class TestNotifyPingsGroupNotCaller:
     async def test_called_directly_in_group_pings_that_same_group(self, db_path):
         insert_event(db_path, chat_id="-100123")
         conn = sqlite3.connect(db_path)
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100123','alice','1','active')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100123','alice','1','active')")
         conn.commit()
         conn.close()
 
@@ -1782,7 +1782,7 @@ class TestNotifyPingsGroupNotCaller:
                event_status, going_data, notgoing_data, counters_data, kicked_data)
                VALUES ('ev1','-100','1','Party','👍','❌',0,'[]','[]','{}','[]')"""
         )
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100','alice','1','active')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100','alice','1','active')")
         conn.commit()
         conn.close()
 

@@ -97,8 +97,8 @@ class TestForgetUser:
         person(db_path, "e1", 42); person(db_path, "e2", 42, "notgoing"); person(db_path, "e1", 43)
         person(db_path, "e1", 42, chat="-300")                      # the same event shared to a child chat
         person(db_path, "other", 42, chat="-200")                   # ANOTHER hub's event: must stay
-        sql(db_path, "INSERT INTO main_group_users (chat_id, user_id, username, status) VALUES (?, '42', 'u', 'active')", (HUB,))
-        sql(db_path, "INSERT INTO main_group_users (chat_id, user_id, username, status) VALUES ('-200', '42', 'u', 'active')")
+        sql(db_path, "INSERT INTO hub_users (chat_id, user_id, username, status) VALUES (?, '42', 'u', 'active')", (HUB,))
+        sql(db_path, "INSERT INTO hub_users (chat_id, user_id, username, status) VALUES ('-200', '42', 'u', 'active')")
         sql(db_path, "INSERT INTO left_pending (chat_id, user_id, left_at) VALUES (?, '42', 'x')", (HUB,))
         sql(db_path, "INSERT INTO join_form_links (token, hub_chat_id, target_chat_id, status, user_id) VALUES ('t1', ?, '-300', 'done', '42')", (HUB,))
         sql(db_path, "INSERT INTO join_form_responses (token, question_id, question_text, answer) VALUES ('t1', 1, 'Why?', 'fun')")
@@ -137,8 +137,8 @@ class TestForgetUser:
         assert self.rows(db_path, "event_users", f"user_id = '42' AND event_id IN ('e1','e2')") == 0
         assert self.rows(db_path, "event_users", "user_id = '43'") == 1, "somebody else stays"
         assert self.rows(db_path, "event_users", "event_id = 'other'") == 1, "another group's event stays"
-        assert self.rows(db_path, "main_group_users", "chat_id = '-200'") == 1
-        assert self.rows(db_path, "main_group_users", f"chat_id = '{HUB}'") == 0
+        assert self.rows(db_path, "hub_users", "chat_id = '-200'") == 1
+        assert self.rows(db_path, "hub_users", f"chat_id = '{HUB}'") == 0
         assert self.rows(db_path, "left_pending") == 0
         assert self.rows(db_path, "join_form_links") == 0 and self.rows(db_path, "join_form_responses") == 0
         assert self.rows(db_path, "events") == 3, "the events themselves stay"

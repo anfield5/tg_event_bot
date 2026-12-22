@@ -264,7 +264,7 @@ def _mention_link(chat_id: str, username: str, user_id=None, clickable: bool = T
     `user_id` can be omitted if the caller only has a plain username on
     hand (e.g. entries in the Not Going list, which - unlike Going - don't
     carry a "(user_id)" suffix) - in that case it's looked up from
-    main_group_users by (chat_id, username).
+    hub_users by (chat_id, username).
 
     `clickable=False` (the -clc/-clickability flag, default True) forces
     plain, non-linked text even when a valid user_id IS available - the
@@ -275,14 +275,14 @@ def _mention_link(chat_id: str, username: str, user_id=None, clickable: bool = T
     Last" string on hand (e.g. a waitlist entry, which stores first_name/
     last_name directly at write time), pass it here to skip the
     get_display_name lookup entirely - avoids depending on a separate
-    main_group_users row existing/matching, the same fragility class
+    hub_users row existing/matching, the same fragility class
     fixed for the Not Going list.
     """
     if user_id is None:
         with get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute(
-                "SELECT user_id FROM main_group_users WHERE chat_id = ? AND username = ?",
+                "SELECT user_id FROM hub_users WHERE chat_id = ? AND username = ?",
                 (str(chat_id), username),
             )
             row = cursor.fetchone()
@@ -339,7 +339,7 @@ async def _send_promotion_announcements(context, waitlist_promotion, extra_promo
 
 def _waitlist_display_name_override(entry: dict) -> str:
     """Builds a "First Last" string directly from a waitlist entry's own
-    stored fields, avoiding a separate main_group_users lookup. Returns
+    stored fields, avoiding a separate hub_users lookup. Returns
     None (falls back to _mention_link's own lookup) for old-format
     entries created before first_name/last_name were added here."""
     parts = [p for p in (entry.get("first_name"), entry.get("last_name")) if p]
@@ -776,7 +776,7 @@ async def update_all_shared_views(context: ContextTypes.DEFAULT_TYPE, event_id: 
                 uid = uid_hint
                 if not uid or not str(uid).lstrip("-").isdigit():
                     cursor3.execute(
-                        "SELECT user_id FROM main_group_users WHERE chat_id = ? AND username = ?",
+                        "SELECT user_id FROM hub_users WHERE chat_id = ? AND username = ?",
                         (str(resolve_chat_id), uname),
                     )
                     row = cursor3.fetchone()

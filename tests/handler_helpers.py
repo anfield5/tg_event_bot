@@ -68,7 +68,7 @@ def get_event(db_path, event_id="ev1"):
 def get_users(db_path, chat_id="-100123"):
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
-    cursor.execute("SELECT username, status FROM main_group_users WHERE chat_id = ?", (chat_id,))
+    cursor.execute("SELECT username, status FROM hub_users WHERE chat_id = ?", (chat_id,))
     rows = cursor.fetchall()
     conn.close()
     return rows

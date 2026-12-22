@@ -302,11 +302,12 @@ def _build_owner_help_text(category: str | None = None, expanded: bool = False) 
             f"{updatefeature_detail}"
         ).rstrip("\n")
     if category == "data":
-        allchats_detail = "\\-pro \\- only PRO\\-tier groups; \\-c \\- channels instead of groups\n" if expanded else ""
+        allgroups_detail = "\\-pro \\- only PRO\\-tier groups\n" if expanded else ""
         return (
             "🗂 *Data*\n\n"
-            f"{_DM} /allchats \\[\\-pro\\|\\-c\\] \\- List every group the bot is in \\(or channels with \\-c\\), 10 at a time\n"
-            f"{allchats_detail}"
+            f"{_DM} /allgroups \\[\\-pro\\] \\- List every group the bot is in, 10 at a time\n"
+            f"{allgroups_detail}"
+            f"{_DM} /allchannels \\- List every channel the bot is in, 10 at a time\n"
             f"{_DM} /showtable \\[table\\_name\\] \\[sheet\\_name\\] \\- Dumps `SELECT * FROM table_name` into the "
             "named tab of EventBot\\_Config \\(must already exist there\\)\\.\n"
             f"{_ANYWHERE} /deleteevent \\[name or id\\] \\- Permanently delete one event \\(database, Google Sheet rows, posts\\), after a confirmation\\. More: /help deleteevent"

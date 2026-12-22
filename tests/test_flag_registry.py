@@ -186,7 +186,7 @@ class TestNoFixedDefaultFlagsExplainWhy:
         assert "existing tier requirement is simply left unchanged" in text
 
     def test_pro_filter_explains_presence_only(self):
-        text = fr.render_flags_detail("allchats")
+        text = fr.render_flags_detail("allgroups")
         assert "presence\\-only filter" in text
 
     def test_sngl_swl_already_explain_inheritance(self):

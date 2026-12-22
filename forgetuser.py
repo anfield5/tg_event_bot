@@ -30,7 +30,7 @@ def forget_counts(hub: str, user_id: str) -> dict:
             "answers": one("SELECT COUNT(*) FROM join_form_responses WHERE token IN "
                            "(SELECT token FROM join_form_links WHERE hub_chat_id = ? AND user_id = ?)", hub, user_id),
             "links": one("SELECT COUNT(*) FROM join_form_links WHERE hub_chat_id = ? AND user_id = ?", hub, user_id),
-            "tracked": one("SELECT COUNT(*) FROM main_group_users WHERE chat_id = ? AND user_id = ?", hub, user_id)
+            "tracked": one("SELECT COUNT(*) FROM hub_users WHERE chat_id = ? AND user_id = ?", hub, user_id)
                        + one("SELECT COUNT(*) FROM left_pending WHERE chat_id = ? AND user_id = ?", hub, user_id),
         }
 
@@ -43,7 +43,7 @@ def forget_apply(hub: str, user_id: str) -> dict:
                      "(SELECT token FROM join_form_links WHERE hub_chat_id = ? AND user_id = ?)", (hub, user_id))
         conn.execute("DELETE FROM join_form_links WHERE hub_chat_id = ? AND user_id = ?", (hub, user_id))
         conn.execute(f"DELETE FROM event_users WHERE user_id = ? AND event_id IN {_HUB_EVENTS}", (user_id, hub))
-        conn.execute("DELETE FROM main_group_users WHERE chat_id = ? AND user_id = ?", (hub, user_id))
+        conn.execute("DELETE FROM hub_users WHERE chat_id = ? AND user_id = ?", (hub, user_id))
         conn.execute("DELETE FROM left_pending WHERE chat_id = ? AND user_id = ?", (hub, user_id))
         conn.commit()
     return counts

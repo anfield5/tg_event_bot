@@ -36,7 +36,7 @@ respond — a DM caller gets a brief separate confirmation in their own
 DM instead, so they're not left wondering if anything happened).
 
 **Type 3 — DM only, explicit error if called from a group**:
-`/switchgroup`, `/start`, `/lockbot`, `/allchats`, `/allchats -c`,
+`/switchgroup`, `/start`, `/lockbot`, `/allgroups`, `/allchannels`,
 `/updatefeature`, `/setsub`, `/setsheet`, `/showtable`, `/version`. Enforced by
 `require_dm_only()` at the top of each — replies with `⛔️ /<command>
 only works in a DM with the bot...` and returns, rather than silently
@@ -60,7 +60,7 @@ No flags. First-touch onboarding — no group context yet, shows a welcome/help 
 No flags. DM-only. Lets a user pick which group their subsequent DM commands should target (the "sticky group" selection).
 
 ## /help
-**-o** / **-owner** — shows the owner-only section (`/setsub`, `/allchats`, `/allchats -c`, `/updatefeature`) instead of the normal main menu. Gated on `OWNER_USER_IDS`, not chat admin status.
+**-o** / **-owner** — shows the owner-only section (`/setsub`, `/allgroups`, `/allchannels`, `/updatefeature`) instead of the normal main menu. Gated on `OWNER_USER_IDS`, not chat admin status.
 *(no flag = normal main menu with tier-aware buttons)*
 
 ## /userid
@@ -157,7 +157,7 @@ No flags. *(owner-only)* Sets/changes a group/channel's subscription tier and ex
 `on`/`off` argument, no flags. *(owner-only)* Global emergency switch — `on` makes the bot stop everyone not in `OWNER_USER_IDS`, across every chat at once (not scoped to one group), with one deliberate exception: Going/Not Going/ADD/Drop/ALL clicks on an already-posted event still work for everyone, so a lockdown doesn't strand people mid-RSVP. Enforced by a dedicated gate handler (`main.py`'s `lock_gate`) that runs before every other handler. A blocked command gets a reply with a button to message the bot owner (`utils.get_admin_contact()` — the same contact info shown in the premium-upgrade flow); a blocked button click gets a `show_alert` popup with the same contact URL as plain text. `off` restores normal availability.
 
 ## /version
-No arguments. *(owner-only, DM-only)* Shows which build is actually RUNNING: the version (`BOT_VERSION`), when the process started and its uptime (so "did my deploy really restart it?" has an answer), and the Python / python-telegram-bot versions. Non-owners get silence, so the command's existence isn't revealed. Listed in BOTCONFIG as feature `version` at level OWNER ("no / no / yes" under FREE / PRO / OWNER) - informational: enforcement stays on `OWNER_USER_IDS`, like the `/setsub` and `/allchats` rows, so lowering the level there does not open the command.
+No arguments. *(owner-only, DM-only)* Shows which build is actually RUNNING: the version (`BOT_VERSION`), when the process started and its uptime (so "did my deploy really restart it?" has an answer), and the Python / python-telegram-bot versions. Non-owners get silence, so the command's existence isn't revealed. Listed in BOTCONFIG as feature `version` at level OWNER ("no / no / yes" under FREE / PRO / OWNER) - informational: enforcement stays on `OWNER_USER_IDS`, like the `/setsub` and `/allgroups` rows, so lowering the level there does not open the command.
 
 ## /geminimodel
 `[model]` *(owner-only, DM-only)* Chooses the Gemini model that translates the join form. **No argument:** shows the current model (and who chose it and when, or "the built-in default"), whether `GEMINI_API_KEY` is set, and the models on offer **right now** as buttons: from the API's `models.list` only the plain stable ids of the **Flash and Flash-Lite** families (the free-tier families; the API does not say which models are free, so this is a rule), the 3 newest versions of each - no Pro, no preview / experimental builds, no dated snapshots, `-latest` aliases, or embedding / speech / image / live variants, the current one ticked, plus **Keep <current>**. **With a model name:** switches to it. A model is saved only after it has answered a real tiny request, so a typo, a retired model or one without a free quota never replaces a working one; preview / experimental names (`...preview...`, `...exp...`) are refused even when typed; if the current model has disappeared from the list the command says so. The model name goes into a URL, so only `[A-Za-z0-9._-]` (3-60 characters) is accepted. Stored in `bot_settings` (scope `*`, key `gemini.model`, with `set_by`/`set_at`). The buttons are the `^gm_` callback, owner-only and DM-only like the command.
@@ -180,14 +180,17 @@ Beyond created/closed/headcount, the per-group report shows how events ended (`c
 The **👥 Users** screen opens with `Unique attendees: N` - how many DIFFERENT people (by user id) attended at least one closed event in the chosen period (all time by default; `/stats 30d` etc. narrows it). It is built from the same rows as the top lists: `going` people of the period's closed events in the hub and in every shared chat; guests, not-going and kicked people don't count, and someone who came to ten events counts once.
 `/stats -o | -owner` (owner-only) is the bot-wide report: group/channel counts, admin rights, FREE/PRO split (**PRO = active subscription**, same rule as `is_premium`: an expired `type='PRO'` row counts as FREE and shows up under "expired"), PRO expiring within 7/30 days and expired in the last 30, bot added/removed in 7/30 days (current chats' `date_bot_add` + `all_chats_bot_log`), active vs dormant groups (a command in `command_log` or an event created/closed), events created/closed and people served, and the top-5 commands and top-5 groups of the last 30 days with their tier. Commands typed in a DM can't be tied to a hub, so they count toward top commands only.
 
-## /allchats
-`/allchats [-pro | -c]` *(owner-only, DM-only)*. Replaces `/allgroups` and `/allchannels`. No option: every group the bot is in, 10 per page with Prev/Next; **-pro** filters to PRO-tier groups; **-c** lists channels instead. Any other option is refused. The Prev/Next buttons keep the `allgroups_` / `allgroupspro_` / `allchannels_` callback prefixes.
+## /allgroups
+`/allgroups [-pro]` *(owner-only, DM-only)*. Every group the bot is in, 10 per page with Prev/Next; **-pro** filters to PRO-tier groups.
+
+## /allchannels
+No flags. *(owner-only, DM-only)* Every channel the bot is in, 10 per page with Prev/Next.
 
 ## /events
 `/events [open]` *(admin-only, works from a DM through the group picker)*. The latest 10 events of the group with a status icon, date and the event id (the value `/deleteevent` and `/reopen` accept); `open` lists only open ones.
 
 ## /forgetuser
-`/forgetuser <numeric user id>` *(admin-only)*. Erases one person's data from this hub after a confirmation that shows the counts: their `event_users` rows for the hub's events (all chats), their join-form answers and links, their `main_group_users` and left-pending rows. Buttons `forgetyes_<hub>:<uid>` / `forgetno_...`. Google Sheets rows are NOT touched; the action is logged.
+`/forgetuser <numeric user id>` *(admin-only)*. Erases one person's data from this hub after a confirmation that shows the counts: their `event_users` rows for the hub's events (all chats), their join-form answers and links, their `hub_users` and left-pending rows. Buttons `forgetyes_<hub>:<uid>` / `forgetno_...`. Google Sheets rows are NOT touched; the action is logged.
 
 ## /settings
 *(owner-only, DM-only)* Lists everything stored in `bot_settings` (scope, key, value, who set it and when) with group names instead of ids.
@@ -217,7 +220,7 @@ The **👥 Users** screen opens with `Unique attendees: N` - how many DIFFERENT 
 - **Return** — admin-or-creator, restores a kicked person.
 - **[guest counter]** — non-clickable display.
 - **−** / **+** — admin-or-creator, adjusts this person's guest count by one.
-- **Add Extra Member** — admin-or-creator, prompts for a username (or numeric id) to add manually. The person is looked up, case-insensitively, in `main_group_users` of the hub, then of every chat the event is shared to, then of every chat the hub **monitors** (first match wins, hub first) and recorded under **that** chat, so they appear in its "Going from <chat>" block - for a monitored chat the event was never shared to the block exists in the hub post only (there is no child post), and they count in TOTAL. Someone already in the event keeps their row (no second one). Nobody knows them → plain text under the hub, plus a notice saying why. **Anonymous admins** ("Remain anonymous") work too: the button press is a callback query and carries the real admin, but the typed username arrives from `GroupAnonymousBot`, whose `user_data` is not the one the press filled - so the prompt is also kept in `chat_data` for 10 minutes, readable only by an anonymous-admin post (an ordinary member's message can never consume it), and the `Actions` row names the admin who pressed the button.
+- **Add Extra Member** — admin-or-creator, prompts for a username (or numeric id) to add manually. The person is looked up, case-insensitively, in `hub_users` of the hub, then of every chat the event is shared to, then of every chat the hub **monitors** (first match wins, hub first) and recorded under **that** chat, so they appear in its "Going from <chat>" block - for a monitored chat the event was never shared to the block exists in the hub post only (there is no child post), and they count in TOTAL. Someone already in the event keeps their row (no second one). Nobody knows them → plain text under the hub, plus a notice saying why. **Anonymous admins** ("Remain anonymous") work too: the button press is a callback query and carries the real admin, but the typed username arrives from `GroupAnonymousBot`, whose `user_data` is not the one the press filled - so the prompt is also kept in `chat_data` for 10 minutes, readable only by an anonymous-admin post (an ordinary member's message can never consume it), and the `Actions` row names the admin who pressed the button.
 - **🔙 Back** — admin-or-creator, reverts to open (`event_status` 0) for an accidentally-clicked Verify, without going through Save & Close or Cancel. Doesn't touch any kick/guest/extra-member data already changed while in verification, and doesn't set `closed_date`.
 - **Save & Close Event** — admin-or-creator, finalizes and exports the roster.
 - **◀️ Prev / N/M / Next ▶️** — pagination controls, shown only when there's more than one page (see below).
@@ -262,7 +265,7 @@ mocking its *behavior/constraints*. Not persisted across a bot restart
 ## Group/hub picker (DM context)
 - **[Group name]** — one per available group; used by `/switchgroup` and the "which group?" prompt for hub commands run from a DM.
 
-## Pagination (`/allchats`, `/allchats -c`)
+## Pagination (`/allgroups`, `/allchannels`)
 - **◀️ Prev** / **Next ▶️**
 
 ---
@@ -353,7 +356,7 @@ The single source of truth for what's available at each tier. Seeded at startup 
 
 No DELETE ever happens on this table — a canceled or closed event's row stays forever (its `event_status` just changes).
 
-### `main_group_users`
+### `hub_users`
 **Columns:** `chat_id`, `username`, `user_id` (NOT NULL), `status` (active/passive), `first_name`, `last_name` — composite PK `(chat_id, user_id)`
 
 The tracked-roster table used by `/listusers`, `/notify`, `/refreshusers`, and every mention-resolution lookup.
@@ -379,7 +382,7 @@ A handful of call sites still do a **fallback lookup by username** specifically 
 
 Never updated after creation (change a share's settings by removing and re-sharing — no dedicated "edit share" command exists) and never explicitly deleted by any current command.
 
-### `sub_chats`
+### `hub_chats`
 **Columns:** `id` (PK, autoincrement), `chat_id`, `owner_chat_id`, `alias`, `is_monitored` (0/1), `chat_type`, `chat_name` — UNIQUE `(owner_chat_id, alias)`, UNIQUE `(owner_chat_id, chat_id)`
 
 One row per (hub, related chat) relationship — a chat can be an alias target, monitored, or both, through the same row.
@@ -398,7 +401,7 @@ One row per (hub, related chat) relationship — a chat can be an alias target, 
 
 **The single source of truth for who's participating in an event, from ANY chat it exists in** — the master hub included. Before Variant B, the master hub's own going/notgoing/guest state lived in the `events` table's own JSON columns (see above), completely separate from child chats, which always used this table. Variant B unified both under this one table: the master hub is simply `chat_id = <the hub's own chat_id>`, same as any child share.
 
-`first_name`/`last_name` are stored directly on the row (not resolved via a separate `main_group_users` lookup at render time) — this is deliberate: a display name that travels with the row can never go stale or fail to resolve if `main_group_users` doesn't have a matching entry for any reason.
+`first_name`/`last_name` are stored directly on the row (not resolved via a separate `hub_users` lookup at render time) — this is deliberate: a display name that travels with the row can never go stale or fail to resolve if `hub_users` doesn't have a matching entry for any reason.
 
 `status = 'notselected'` is for someone who's only ever adjusted their own guest count (via ADD) without personally clicking Going or Not Going at all — distinct from `'kicked'` so the verification-mode keyboard can tell the two apart (only a genuinely-kicked person gets a Return button).
 
@@ -417,7 +420,7 @@ An unresolvable person (e.g. added via Add Extra Member with no real Telegram us
 | Kick (verification mode) | UPDATE `status = 'kicked'` |
 | Return (verification mode) | UPDATE `status = 'going'` |
 | ±guest buttons (verification mode) | UPDATE `guests = guests + 1` / `guests - 1` |
-| Add Extra Member (verification mode) | INSERT OR REPLACE with `status='going'` — a real `user_id` if resolvable via `main_group_users`, otherwise the username itself as a fallback |
+| Add Extra Member (verification mode) | INSERT OR REPLACE with `status='going'` — a real `user_id` if resolvable via `hub_users`, otherwise the username itself as a fallback |
 | A genuine click by someone who has a stale unresolvable placeholder row (username-as-id, from a legacy Add Extra Member) | UPDATE, renaming that row's `user_id` to the real one (preserving `guests`/`status`) — or DELETE it if a row under the real id already exists too |
 | `/editevent -limit` raise, promoting someone from the Waitlist | INSERT OR REPLACE with `status='going'`, `guests=0` (or `guests + 1` for a promoted guest-slot entry) — works identically whether the target is the master hub or a child chat |
 
@@ -552,4 +555,4 @@ The write is part of the Save & Close pipeline, not a background task: if it fai
 
 Never updated or deleted — a pure log.
 Every stay that ends gets a row, however the `Users` row turned `LEFT` (`sheets.sync_users_sheet`): the log is written FIRST - one read + one append - and only then are statuses flipped, so a failed write leaves the person `MEMBER` and the next `/refreshusers` / `/refreshusers -all` retries (rows are de-duplicated by user + chat + `DATE_start`, falling back to `DATE_end` when there is no start). It is written to the sheet of the HUB, which is what makes monitored chats log too. Rows that are already `LEFT` but missing from the log (an earlier failed write, or the previous stay of someone who just rejoined) are backfilled before a rejoin overwrites their dates. If the log can't be written the refresh says so (`⚠️ ... incomplete`) instead of reporting success.
-People a refresh confirms as gone (`left`/`kicked` from `getChatMember`) who have **no** `Users` row yet - they joined and left between two refreshes, or never interacted with the bot - get one too: a `LEFT` row and a log row, with `DATE_start` one hour before `DATE_end` because their join time is unknown. `/refreshusers` deletes them from `main_group_users` immediately, so until the sheet has them they wait in the `left_pending` table (the first detection time is kept, so a retry writes identical dates and can't double a log row); the entry is dropped once the sync succeeds, or when the hub has no sheet at all.
+People a refresh confirms as gone (`left`/`kicked` from `getChatMember`) who have **no** `Users` row yet - they joined and left between two refreshes, or never interacted with the bot - get one too: a `LEFT` row and a log row, with `DATE_start` one hour before `DATE_end` because their join time is unknown. `/refreshusers` deletes them from `hub_users` immediately, so until the sheet has them they wait in the `left_pending` table (the first detection time is kept, so a retry writes identical dates and can't double a log row); the entry is dropped once the sync succeeds, or when the hub has no sheet at all.

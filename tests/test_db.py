@@ -83,9 +83,9 @@ class TestInitDb:
         "all_channels",
         "all_chats_bot_log",
         "events",
-        "main_group_users",
+        "hub_users",
         "event_shares",
-        "sub_chats",
+        "hub_chats",
         "event_users",
     }
 
@@ -134,17 +134,17 @@ class TestInitDb:
     def test_main_group_users_has_user_id_column(self, tmp_path):
         path = str(tmp_path / "t.db")
         init_db(db_path=path)
-        assert "user_id" in get_columns(path, "main_group_users")
+        assert "user_id" in get_columns(path, "hub_users")
 
     def test_main_group_users_has_status_column(self, tmp_path):
         path = str(tmp_path / "t.db")
         init_db(db_path=path)
-        assert "status" in get_columns(path, "main_group_users")
+        assert "status" in get_columns(path, "hub_users")
 
     def test_main_group_users_has_name_columns(self, tmp_path):
         path = str(tmp_path / "t.db")
         init_db(db_path=path)
-        cols = get_columns(path, "main_group_users")
+        cols = get_columns(path, "hub_users")
         assert "first_name" in cols
         assert "last_name" in cols
 
@@ -159,9 +159,9 @@ class TestInitDb:
     def test_sub_chats_columns(self, tmp_path):
         path = str(tmp_path / "t.db")
         init_db(db_path=path)
-        cols = get_columns(path, "sub_chats")
+        cols = get_columns(path, "hub_chats")
         for expected in ("chat_id", "owner_chat_id", "alias", "is_monitored", "chat_type", "chat_name"):
-            assert expected in cols, f"sub_chats missing '{expected}'"
+            assert expected in cols, f"hub_chats missing '{expected}'"
 
     def test_idempotent_second_call(self, tmp_path):
         # Calling init_db twice must not raise (IF NOT EXISTS guards)
@@ -176,23 +176,23 @@ class TestInitDb:
         track_user("chat1", "alice", "active", user_id="1", db_path=path)
         init_db(db_path=path)
         init_db(db_path=path)
-        rows = fetch_all(path, "SELECT COUNT(*) FROM main_group_users WHERE chat_id='chat1' AND username='alice'")
+        rows = fetch_all(path, "SELECT COUNT(*) FROM hub_users WHERE chat_id='chat1' AND username='alice'")
         assert rows[0][0] == 1
 
     def test_frozen_status_migrated_to_passive(self, tmp_path):
         # Legacy records with status='frozen' must be updated to 'passive'
         path = str(tmp_path / "t.db")
         run_sql(path, """
-            CREATE TABLE IF NOT EXISTS main_group_users (
+            CREATE TABLE IF NOT EXISTS hub_users (
                 chat_id TEXT, username TEXT, user_id TEXT, status TEXT DEFAULT 'active',
                 PRIMARY KEY (chat_id, username)
             )
         """)
-        run_sql(path, "INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('c1','alice','1','frozen')")
+        run_sql(path, "INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('c1','alice','1','frozen')")
 
         init_db(db_path=path)
 
-        rows = fetch_all(path, "SELECT status FROM main_group_users WHERE username = 'alice'")
+        rows = fetch_all(path, "SELECT status FROM hub_users WHERE username = 'alice'")
         assert rows[0][0] == "passive", "Legacy 'frozen' status should be migrated to 'passive'"
 
 
@@ -201,7 +201,7 @@ class TestInitDb:
 # ---------------------------------------------------------------------------
 
 class TestMigrationDropsNonNumericUserIds:
-    """Real bug found and fixed: the main_group_users key migration
+    """Real bug found and fixed: the hub_users key migration
     only filtered NULL/empty user_id values, not non-numeric ones. A
     row from code even older than this session's own work could have
     a non-null, non-empty, but non-numeric user_id (e.g. a stale
@@ -214,19 +214,19 @@ class TestMigrationDropsNonNumericUserIds:
     def test_drops_non_numeric_user_id_rows(self, tmp_path):
         path = str(tmp_path / "t.db")
         run_sql(path, """
-            CREATE TABLE main_group_users (
+            CREATE TABLE hub_users (
                 chat_id TEXT, username TEXT, user_id TEXT DEFAULT NULL,
                 status TEXT DEFAULT 'active', first_name TEXT DEFAULT NULL, last_name TEXT DEFAULT NULL,
                 PRIMARY KEY (chat_id, username)
             )
         """)
-        run_sql(path, "INSERT INTO main_group_users VALUES ('-100','Enes','Enes','active',NULL,NULL)")
-        run_sql(path, "INSERT INTO main_group_users VALUES ('-100','Serhiy','unresolved','active',NULL,NULL)")
-        run_sql(path, "INSERT INTO main_group_users VALUES ('-100','alice','555','active','Alice','A')")
+        run_sql(path, "INSERT INTO hub_users VALUES ('-100','Enes','Enes','active',NULL,NULL)")
+        run_sql(path, "INSERT INTO hub_users VALUES ('-100','Serhiy','unresolved','active',NULL,NULL)")
+        run_sql(path, "INSERT INTO hub_users VALUES ('-100','alice','555','active','Alice','A')")
 
         init_db(db_path=path)
 
-        rows = fetch_all(path, "SELECT username FROM main_group_users ORDER BY username")
+        rows = fetch_all(path, "SELECT username FROM hub_users ORDER BY username")
         usernames = {r[0] for r in rows}
         assert "Enes" not in usernames
         assert "Serhiy" not in usernames
@@ -234,7 +234,7 @@ class TestMigrationDropsNonNumericUserIds:
 
 
 class TestMigrationChatUsersRename:
-    """Legacy 'chat_users' table must be renamed to 'main_group_users', preserving data."""
+    """Legacy 'chat_users' table must be renamed to 'hub_users', preserving data."""
 
     def test_renames_and_preserves_data(self, tmp_path):
         path = str(tmp_path / "t.db")
@@ -249,9 +249,9 @@ class TestMigrationChatUsersRename:
         init_db(db_path=path)
 
         tables = get_tables(path)
-        assert "main_group_users" in tables
+        assert "hub_users" in tables
         assert "chat_users" not in tables
-        rows = fetch_all(path, "SELECT username, status FROM main_group_users WHERE chat_id='c1'")
+        rows = fetch_all(path, "SELECT username, status FROM hub_users WHERE chat_id='c1'")
         assert rows == [("alice", "active")]
 
 
@@ -383,7 +383,7 @@ class TestMigrationMainChatSettingsRename:
 
 
 class TestMigrationSubGroupsMerge:
-    """Legacy chat_aliases + monitors must merge into a single sub_chats table."""
+    """Legacy chat_aliases + monitors must merge into a single hub_chats table."""
 
     def test_merges_alias_only_row(self, tmp_path):
         path = str(tmp_path / "t.db")
@@ -392,9 +392,9 @@ class TestMigrationSubGroupsMerge:
 
         init_db(db_path=path)
 
-        assert "sub_chats" in get_tables(path)
+        assert "hub_chats" in get_tables(path)
         assert "chat_aliases" not in get_tables(path)
-        rows = fetch_all(path, "SELECT chat_id, alias, is_monitored, owner_chat_id FROM sub_chats")
+        rows = fetch_all(path, "SELECT chat_id, alias, is_monitored, owner_chat_id FROM hub_chats")
         assert rows == [("-200", "downtown", 0, "-100")]
 
     def test_merges_monitor_only_row(self, tmp_path):
@@ -405,13 +405,13 @@ class TestMigrationSubGroupsMerge:
         init_db(db_path=path)
 
         assert "monitors" not in get_tables(path)
-        rows = fetch_all(path, "SELECT chat_id, alias, is_monitored, chat_type, chat_name FROM sub_chats")
+        rows = fetch_all(path, "SELECT chat_id, alias, is_monitored, chat_type, chat_name FROM hub_chats")
         assert rows == [("-300", None, 1, "group", "Other Group")]
 
     def test_merges_chat_present_in_both_legacy_tables_into_one_row(self, tmp_path):
         """
         A chat that was BOTH aliased and monitored under the same owner must
-        become a single sub_chats row with both facts set, not two rows.
+        become a single hub_chats row with both facts set, not two rows.
         """
         path = str(tmp_path / "t.db")
         run_sql(path, "CREATE TABLE chat_aliases (chat_id TEXT PRIMARY KEY, alias TEXT UNIQUE, owner_chat_id TEXT)")
@@ -421,7 +421,7 @@ class TestMigrationSubGroupsMerge:
 
         init_db(db_path=path)
 
-        rows = fetch_all(path, "SELECT chat_id, alias, is_monitored, chat_type, chat_name FROM sub_chats")
+        rows = fetch_all(path, "SELECT chat_id, alias, is_monitored, chat_type, chat_name FROM hub_chats")
         assert rows == [("-200", "downtown", 1, "channel", "Downtown Channel")]
 
     def test_idempotent_after_merge(self, tmp_path):
@@ -430,7 +430,7 @@ class TestMigrationSubGroupsMerge:
         run_sql(path, "INSERT INTO chat_aliases (chat_id, alias, owner_chat_id) VALUES ('-200','downtown','-100')")
         init_db(db_path=path)
         init_db(db_path=path)  # must not raise or duplicate
-        rows = fetch_all(path, "SELECT chat_id, alias FROM sub_chats")
+        rows = fetch_all(path, "SELECT chat_id, alias FROM hub_chats")
         assert rows == [("-200", "downtown")]
 
 
@@ -740,14 +740,14 @@ class TestMigrationWaitlistOpenDropped:
 # ---------------------------------------------------------------------------
 
 class TestTrackUser:
-    """track_user() upserts a user record into main_group_users, keyed by
+    """track_user() upserts a user record into hub_users, keyed by
     (chat_id, user_id) - user_id is required for any row to exist at all."""
 
     def test_inserts_new_user(self, tmp_path):
         path = str(tmp_path / "t.db")
         init_db(db_path=path)
         track_user("chat1", "alice", "active", user_id="1", db_path=path)
-        rows = fetch_all(path, "SELECT username, status FROM main_group_users WHERE chat_id='chat1'")
+        rows = fetch_all(path, "SELECT username, status FROM hub_users WHERE chat_id='chat1'")
         assert len(rows) == 1
         assert rows[0] == ("alice", "active")
 
@@ -757,7 +757,7 @@ class TestTrackUser:
         init_db(db_path=path)
         track_user("chat1", "alice", "active",  user_id="1", db_path=path)
         track_user("chat1", "alice", "passive", user_id="1", db_path=path)
-        rows = fetch_all(path, "SELECT status FROM main_group_users WHERE chat_id='chat1' AND user_id='1'")
+        rows = fetch_all(path, "SELECT status FROM hub_users WHERE chat_id='chat1' AND user_id='1'")
         assert rows[0][0] == "passive"
 
     def test_empty_username_is_ignored(self, tmp_path):
@@ -766,7 +766,7 @@ class TestTrackUser:
         init_db(db_path=path)
         track_user("chat1", "", "active", user_id="1", db_path=path)
         track_user("chat1", None, "active", user_id="2", db_path=path)
-        rows = fetch_all(path, "SELECT * FROM main_group_users")
+        rows = fetch_all(path, "SELECT * FROM hub_users")
         assert len(rows) == 0
 
     def test_no_user_id_is_a_noop(self, tmp_path):
@@ -776,7 +776,7 @@ class TestTrackUser:
         path = str(tmp_path / "t.db")
         init_db(db_path=path)
         track_user("chat1", "ghost", "active", db_path=path)  # no user_id
-        rows = fetch_all(path, "SELECT * FROM main_group_users")
+        rows = fetch_all(path, "SELECT * FROM hub_users")
         assert len(rows) == 0
 
     def test_stores_user_id(self, tmp_path):
@@ -784,7 +784,7 @@ class TestTrackUser:
         path = str(tmp_path / "t.db")
         init_db(db_path=path)
         track_user("chat1", "bob", "active", user_id="99988", db_path=path)
-        rows = fetch_all(path, "SELECT user_id FROM main_group_users WHERE username='bob'")
+        rows = fetch_all(path, "SELECT user_id FROM hub_users WHERE username='bob'")
         assert rows[0][0] == "99988"
 
     def test_username_updates_in_place_on_rename(self, tmp_path):
@@ -795,7 +795,7 @@ class TestTrackUser:
         init_db(db_path=path)
         track_user("chat1", "bob_old", "active", user_id="99988", db_path=path)
         track_user("chat1", "bob_new", "active", user_id="99988", db_path=path)
-        rows = fetch_all(path, "SELECT username FROM main_group_users WHERE chat_id='chat1' AND user_id='99988'")
+        rows = fetch_all(path, "SELECT username FROM hub_users WHERE chat_id='chat1' AND user_id='99988'")
         assert len(rows) == 1
         assert rows[0][0] == "bob_new"
 
@@ -807,8 +807,8 @@ class TestTrackUser:
         init_db(db_path=path)
         track_user("chat1", "sergeev", "active", user_id="111", first_name="Old", db_path=path)
         track_user("chat1", "sergeev", "active", user_id="222", first_name="New", db_path=path)
-        old_row = fetch_all(path, "SELECT first_name FROM main_group_users WHERE chat_id='chat1' AND user_id='111'")
-        new_row = fetch_all(path, "SELECT first_name FROM main_group_users WHERE chat_id='chat1' AND user_id='222'")
+        old_row = fetch_all(path, "SELECT first_name FROM hub_users WHERE chat_id='chat1' AND user_id='111'")
+        new_row = fetch_all(path, "SELECT first_name FROM hub_users WHERE chat_id='chat1' AND user_id='222'")
         assert old_row[0][0] == "Old"
         assert new_row[0][0] == "New"
 
@@ -817,14 +817,14 @@ class TestTrackUser:
         init_db(db_path=path)
         track_user("chat1", "alice", "active",  user_id="1", db_path=path)
         track_user("chat2", "alice", "passive", user_id="1", db_path=path)
-        rows = fetch_all(path, "SELECT chat_id, status FROM main_group_users WHERE username='alice' ORDER BY chat_id")
+        rows = fetch_all(path, "SELECT chat_id, status FROM hub_users WHERE username='alice' ORDER BY chat_id")
         assert rows == [("chat1", "active"), ("chat2", "passive")]
 
     def test_default_status_is_active(self, tmp_path):
         path = str(tmp_path / "t.db")
         init_db(db_path=path)
         track_user("chat1", "carol", user_id="1", db_path=path)  # no explicit status
-        rows = fetch_all(path, "SELECT status FROM main_group_users WHERE username='carol'")
+        rows = fetch_all(path, "SELECT status FROM hub_users WHERE username='carol'")
         assert rows[0][0] == "active"
 
     def test_refuses_group_anonymous_bot_id(self, tmp_path):
@@ -835,7 +835,7 @@ class TestTrackUser:
         path = str(tmp_path / "t.db")
         init_db(db_path=path)
         track_user("chat1", "anon", "active", user_id="1087968824", db_path=path)
-        rows = fetch_all(path, "SELECT * FROM main_group_users")
+        rows = fetch_all(path, "SELECT * FROM hub_users")
         assert len(rows) == 0
 
     def test_refuses_non_numeric_user_id(self, tmp_path):
@@ -848,7 +848,7 @@ class TestTrackUser:
         path = str(tmp_path / "t.db")
         init_db(db_path=path)
         track_user("chat1", "ghost", "active", user_id="not_a_real_id", db_path=path)
-        rows = fetch_all(path, "SELECT * FROM main_group_users")
+        rows = fetch_all(path, "SELECT * FROM hub_users")
         assert len(rows) == 0
 
 
@@ -1023,7 +1023,7 @@ class TestFeatureFlags:
 
 
 class TestMigrationSubGroupsRename:
-    """'sub_groups' (the old name) must become 'sub_chats' - the old name
+    """'sub_groups' (the old name) must become 'hub_chats' - the old name
     implied "only groups", but this table has always covered channels too."""
 
     def test_renames_and_preserves_data(self, tmp_path):
@@ -1040,9 +1040,9 @@ class TestMigrationSubGroupsRename:
         init_db(db_path=path)
 
         tables = get_tables(path)
-        assert "sub_chats" in tables
+        assert "hub_chats" in tables
         assert "sub_groups" not in tables
-        rows = fetch_all(path, "SELECT chat_id, owner_chat_id, alias, is_monitored FROM sub_chats")
+        rows = fetch_all(path, "SELECT chat_id, owner_chat_id, alias, is_monitored FROM hub_chats")
         assert rows == [("-999", "-100111", "downtown", 1)]
 
     def test_idempotent_after_rename(self, tmp_path):
@@ -1057,7 +1057,7 @@ class TestMigrationSubGroupsRename:
         run_sql(path, "INSERT INTO sub_groups (chat_id, alias) VALUES ('-1','test')")
         init_db(db_path=path)
         init_db(db_path=path)  # must not raise or duplicate
-        rows = fetch_all(path, "SELECT chat_id, alias FROM sub_chats")
+        rows = fetch_all(path, "SELECT chat_id, alias FROM hub_chats")
         assert rows == [("-1", "test")]
 
 
@@ -1166,7 +1166,7 @@ class TestGetDisplayName:
     def _insert_user(self, path, user_id, first_name, last_name):
         conn = sqlite3.connect(path)
         conn.execute(
-            "INSERT INTO main_group_users (chat_id, user_id, username, first_name, last_name) VALUES ('-1', ?, 'u', ?, ?)",
+            "INSERT INTO hub_users (chat_id, user_id, username, first_name, last_name) VALUES ('-1', ?, 'u', ?, ?)",
             (user_id, first_name, last_name),
         )
         conn.commit()
@@ -1403,12 +1403,12 @@ class TestMigrateEventToEventUsers:
 
     def test_guest_only_entry_gets_notselected_status(self, tmp_path):
         """Someone with a counters entry but no going/notgoing status of
-        their own - only migratable if resolvable via main_group_users."""
+        their own - only migratable if resolvable via hub_users."""
         path = str(tmp_path / "t.db")
         init_db_with_legacy_cols(path)
         conn = self._setup_event(path, counters='{"erin": 3}')
         conn.execute(
-            "INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100', 'erin', '5', 'active')"
+            "INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100', 'erin', '5', 'active')"
         )
         conn.commit()
         cursor = conn.cursor()
@@ -1422,7 +1422,7 @@ class TestMigrateEventToEventUsers:
         conn.close()
 
     def test_unresolvable_guest_only_entry_is_skipped(self, tmp_path):
-        """No main_group_users row at all - genuinely can't be migrated
+        """No hub_users row at all - genuinely can't be migrated
         (no fallback id makes sense for a PURE guest-count entry, unlike
         a going/notgoing entry which at least has a username to fall
         back on)."""
@@ -1630,4 +1630,59 @@ class TestOutboxLastError:
         init_db(db_path=path)
         conn = sqlite3.connect(path)
         assert "last_error" in [r[1] for r in conn.execute("PRAGMA table_info(actions_outbox)")]
+        conn.close()
+
+
+class TestTableRenames415:
+    """4.15: main_group_users -> hub_users, sub_chats -> hub_chats; the data must survive and nothing must be re-created empty."""
+
+    def legacy_db(self, path):
+        import sqlite3
+        conn = sqlite3.connect(path)
+        conn.execute("CREATE TABLE main_group_users (chat_id TEXT, username TEXT, user_id TEXT NOT NULL, status TEXT DEFAULT 'active', "
+                     "first_name TEXT, last_name TEXT, PRIMARY KEY (chat_id, user_id))")
+        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, first_name) VALUES ('-1', 'bob', '7', 'Bob')")
+        conn.execute("CREATE TABLE sub_chats (id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT, owner_chat_id TEXT, alias TEXT, "
+                     "is_monitored INTEGER DEFAULT 0, chat_type TEXT, chat_name TEXT, UNIQUE(owner_chat_id, alias), UNIQUE(owner_chat_id, chat_id))")
+        conn.execute("INSERT INTO sub_chats (chat_id, owner_chat_id, alias) VALUES ('-9', '-1', 'kids')")
+        conn.commit(); conn.close()
+
+    def tables(self, path):
+        import sqlite3
+        conn = sqlite3.connect(path)
+        out = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        conn.close()
+        return out
+
+    def test_an_old_database_is_renamed_in_place_with_its_rows(self, tmp_path):
+        import sqlite3
+        path = str(tmp_path / "old.db")
+        self.legacy_db(path)
+        db.init_db(db_path=path)
+        names = self.tables(path)
+        assert {"hub_users", "hub_chats"} <= names and not ({"main_group_users", "sub_chats"} & names)
+        conn = sqlite3.connect(path)
+        assert conn.execute("SELECT user_id, first_name FROM hub_users").fetchall() == [("7", "Bob")]
+        assert conn.execute("SELECT alias FROM hub_chats").fetchall() == [("kids",)]
+        conn.close()
+
+    def test_running_it_again_changes_nothing(self, tmp_path):
+        import sqlite3
+        path = str(tmp_path / "old.db")
+        self.legacy_db(path)
+        db.init_db(db_path=path)
+        db.init_db(db_path=path)
+        conn = sqlite3.connect(path)
+        assert conn.execute("SELECT COUNT(*) FROM hub_users").fetchone()[0] == 1
+        assert conn.execute("SELECT COUNT(*) FROM hub_chats").fetchone()[0] == 1
+        conn.close()
+
+    def test_a_fresh_database_is_created_with_the_new_names_and_the_schema_version(self, tmp_path):
+        import sqlite3
+        path = str(tmp_path / "new.db")
+        db.init_db(db_path=path)
+        assert {"hub_users", "hub_chats"} <= self.tables(path)
+        assert not ({"main_group_users", "sub_chats"} & self.tables(path))
+        conn = sqlite3.connect(path)
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
         conn.close()

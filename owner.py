@@ -1,5 +1,5 @@
 """
-Owner-only commands: /version, /lockbot, /showtable, /setsub, /allchats (and its pagination buttons), /updatefeature.
+Owner-only commands: /version, /lockbot, /showtable, /setsub, /allgroups, /allchannels (and their pagination buttons), /updatefeature.
 Moved out of subscription.py in 4.14; subscription.py keeps the tier checks, /setsheet and /plan.
 """
 import platform
@@ -386,13 +386,13 @@ def _pagination_keyboard(has_prev: bool, has_next: bool, callback_prefix: str, p
 async def allgroups_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """
     Owner-only. Lists every group the bot is currently in (all_groups),
-    10 at a time with Prev/Next buttons. /allchats -pro shows only PRO
+    10 at a time with Prev/Next buttons. /allgroups -pro shows only PRO
     groups.
     """
     if not await require_owner(update, subscription.OWNER_USER_IDS):
         return
 
-    if not await require_dm_only(update, "allchats"):
+    if not await require_dm_only(update, "allgroups"):
         return
 
     pro_only = bool(context.args) and context.args[0].strip().lower() in ("-pro", "--pro")
@@ -402,13 +402,13 @@ async def allgroups_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if pro_only:
             cursor.execute(
                 "SELECT g.chat_id, g.chat_name, g.type, g.visibility, g.sheet_name, "
-                "(SELECT owner_chat_id FROM sub_chats WHERE chat_id = g.chat_id LIMIT 1) "
+                "(SELECT owner_chat_id FROM hub_chats WHERE chat_id = g.chat_id LIMIT 1) "
                 "FROM all_groups g WHERE g.type = 'PRO' ORDER BY g.chat_id"
             )
         else:
             cursor.execute(
                 "SELECT g.chat_id, g.chat_name, g.type, g.visibility, g.sheet_name, "
-                "(SELECT owner_chat_id FROM sub_chats WHERE chat_id = g.chat_id LIMIT 1) "
+                "(SELECT owner_chat_id FROM hub_chats WHERE chat_id = g.chat_id LIMIT 1) "
                 "FROM all_groups g ORDER BY g.chat_id"
             )
         rows = cursor.fetchall()
@@ -420,7 +420,7 @@ async def allgroups_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def allgroups_page_callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handles the Prev/Next buttons under /allchats (and /allchats -pro)."""
+    """Handles the Prev/Next buttons under /allgroups (and /allgroups -pro)."""
     query = update.callback_query
     await query.answer()
 
@@ -436,13 +436,13 @@ async def allgroups_page_callback_handler(update: Update, context: ContextTypes.
         if pro_only:
             cursor.execute(
                 "SELECT g.chat_id, g.chat_name, g.type, g.visibility, g.sheet_name, "
-                "(SELECT owner_chat_id FROM sub_chats WHERE chat_id = g.chat_id LIMIT 1) "
+                "(SELECT owner_chat_id FROM hub_chats WHERE chat_id = g.chat_id LIMIT 1) "
                 "FROM all_groups g WHERE g.type = 'PRO' ORDER BY g.chat_id"
             )
         else:
             cursor.execute(
                 "SELECT g.chat_id, g.chat_name, g.type, g.visibility, g.sheet_name, "
-                "(SELECT owner_chat_id FROM sub_chats WHERE chat_id = g.chat_id LIMIT 1) "
+                "(SELECT owner_chat_id FROM hub_chats WHERE chat_id = g.chat_id LIMIT 1) "
                 "FROM all_groups g ORDER BY g.chat_id"
             )
         rows = cursor.fetchall()
@@ -464,7 +464,7 @@ async def allchannels_command(update: Update, context: ContextTypes.DEFAULT_TYPE
         cursor = conn.cursor()
         cursor.execute(
             "SELECT c.chat_id, c.chat_name, c.visibility, "
-            "(SELECT owner_chat_id FROM sub_chats WHERE chat_id = c.chat_id LIMIT 1) "
+            "(SELECT owner_chat_id FROM hub_chats WHERE chat_id = c.chat_id LIMIT 1) "
             "FROM all_channels c ORDER BY c.chat_id"
         )
         rows = cursor.fetchall()
@@ -475,7 +475,7 @@ async def allchannels_command(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 
 async def allchannels_page_callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handles the Prev/Next buttons under /allchats -c."""
+    """Handles the Prev/Next buttons under /allchannels."""
     query = update.callback_query
     await query.answer()
 
@@ -488,7 +488,7 @@ async def allchannels_page_callback_handler(update: Update, context: ContextType
         cursor = conn.cursor()
         cursor.execute(
             "SELECT c.chat_id, c.chat_name, c.visibility, "
-            "(SELECT owner_chat_id FROM sub_chats WHERE chat_id = c.chat_id LIMIT 1) "
+            "(SELECT owner_chat_id FROM hub_chats WHERE chat_id = c.chat_id LIMIT 1) "
             "FROM all_channels c ORDER BY c.chat_id"
         )
         rows = cursor.fetchall()
@@ -496,33 +496,6 @@ async def allchannels_page_callback_handler(update: Update, context: ContextType
     text, has_prev, has_next = _paginate_channels_text(rows, page)
     keyboard = _pagination_keyboard(has_prev, has_next, "allchannels", page)
     await query.edit_message_text(text, parse_mode="MarkdownV2", reply_markup=keyboard)
-
-
-async def allchats_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """
-    Owner-only, DM-only. One command to browse every chat the bot is in (replaces /allgroups and /allchannels):
-    /allchats        - groups, 10 per page
-    /allchats -pro   - only PRO groups
-    /allchats -c     - channels
-    """
-    if not await require_owner(update, subscription.OWNER_USER_IDS):
-        return
-    if not await require_dm_only(update, "allchats"):
-        return
-
-    given = [a.strip().lower() for a in (context.args or [])]
-    if any(a in ("-c", "-channels", "--channels") for a in given):
-        await allchannels_command(update, context)
-        return
-    unknown = [a for a in given if a not in ("-g", "-groups", "--groups", "-pro", "--pro")]
-    if unknown:
-        await update.message.reply_text(
-            f"{ICON_WARNING} Unknown option {escape_markdown(unknown[0])}\\. Use `/allchats` \\(groups\\), "
-            f"`/allchats \\-pro` \\(PRO groups\\) or `/allchats \\-c` \\(channels\\)\\.",
-            parse_mode="MarkdownV2",
-        )
-        return
-    await allgroups_command(update, context)
 
 
 async def _push_control_sheet_botconfig() -> bool:

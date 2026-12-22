@@ -57,7 +57,7 @@ pytest -x -v -k alias  # combine flags as needed
 | `test_handlers_buttons.py` | The event buttons (Going, Not Going, ADD, DROP, ALL, Verify, Kick, Save & Close) and the engine behind them |
 | `test_handlers_waitlist.py` | Waitlist, capacity limits, guests, promotion from the waitlist |
 | `test_handlers_users.py` | `/adduser`, `/updateuser`, `/listusers`, `/refreshusers`, `/refreshusers -all` |
-| `test_handlers_owner.py` | `/setsub`, `/updatefeature`, `/showtable`, `/lockbot`, `/allchats`, `/setsheet`, `/plan`, the PRO / feature gates |
+| `test_handlers_owner.py` | `/setsub`, `/updatefeature`, `/showtable`, `/lockbot`, `/allgroups`, `/allchannels`, `/setsheet`, `/plan`, the PRO / feature gates |
 | `test_handlers_dm.py` | The DM group picker, `/start`, `/alias`, `/monitor`, command logging |
 | `test_handlers_help.py` | `/help` screens and what they say about each command |
 | `test_handlers_stats.py` | `/stats` period parsing, reports and screens |

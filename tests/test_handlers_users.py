@@ -192,7 +192,7 @@ class TestUpdateuser:
     async def _run(self, db_path, args):
         """Helper: insert a known user then run /updateuser with given args."""
         conn = sqlite3.connect(db_path)
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100123','alice','1','active')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100123','alice','1','active')")
         conn.commit()
         conn.close()
 
@@ -243,7 +243,7 @@ class TestUpdateuser:
 
     async def test_at_prefix_stripped_from_username(self, db_path):
         conn = sqlite3.connect(db_path)
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100123','alice','1','active')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100123','alice','1','active')")
         conn.commit()
         conn.close()
 
@@ -262,8 +262,8 @@ class TestListusers:
 
     async def test_shows_all_users(self, db_path):
         conn = sqlite3.connect(db_path)
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100123','alice','1','active')")
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100123','bob',  '2','passive')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100123','alice','1','active')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100123','bob',  '2','passive')")
         conn.commit()
         conn.close()
 
@@ -294,8 +294,8 @@ class TestListusers:
         passive ones regardless of insertion order."""
         conn = sqlite3.connect(db_path)
         # Deliberately inserted passive-first to prove sorting, not just row order
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100123','passive1','1','passive')")
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100123','active1','2','active')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100123','passive1','1','passive')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100123','active1','2','active')")
         conn.commit()
         conn.close()
 
@@ -312,8 +312,8 @@ class TestListusers:
 
     async def test_dash_a_filters_to_active_only(self, db_path):
         conn = sqlite3.connect(db_path)
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100123','alice','1','active')")
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100123','bob','2','passive')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100123','alice','1','active')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100123','bob','2','passive')")
         conn.commit()
         conn.close()
 
@@ -331,7 +331,7 @@ class TestListusers:
 
     async def test_dash_active_long_form_works_too(self, db_path):
         conn = sqlite3.connect(db_path)
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100123','alice','1','active')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100123','alice','1','active')")
         conn.commit()
         conn.close()
 
@@ -347,8 +347,8 @@ class TestListusers:
 
     async def test_dash_p_filters_to_passive_only(self, db_path):
         conn = sqlite3.connect(db_path)
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100123','alice','1','active')")
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100123','bob','2','passive')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100123','alice','1','active')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100123','bob','2','passive')")
         conn.commit()
         conn.close()
 
@@ -366,7 +366,7 @@ class TestListusers:
 
     async def test_dash_passive_long_form_works_too(self, db_path):
         conn = sqlite3.connect(db_path)
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100123','bob','2','passive')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100123','bob','2','passive')")
         conn.commit()
         conn.close()
 
@@ -405,12 +405,12 @@ class TestRefreshusers:
     async def test_removes_user_who_left(self, db_path):
         """
         Regression test: refreshusers must actually DELETE a departed user
-        from main_group_users (so they disappear from /listusers), not just mark
+        from hub_users (so they disappear from /listusers), not just mark
         them 'passive'. Marking-passive-only was the previous behavior and
         is exactly why "the list wasn't cleaned" was reported.
         """
         conn = sqlite3.connect(db_path)
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100123','alice','111','active')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100123','alice','111','active')")
         conn.commit()
         conn.close()
 
@@ -436,7 +436,7 @@ class TestRefreshusers:
 
     async def test_kicked_user_is_also_removed(self, db_path):
         conn = sqlite3.connect(db_path)
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100123','bob','222','active')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100123','bob','222','active')")
         conn.commit()
         conn.close()
 
@@ -458,7 +458,7 @@ class TestRefreshusers:
 
     async def test_still_present_user_is_not_removed(self, db_path):
         conn = sqlite3.connect(db_path)
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100123','carol','333','active')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100123','carol','333','active')")
         conn.commit()
         conn.close()
 
@@ -486,7 +486,7 @@ class TestRefreshusers:
         anonymous admins) must take priority over a conflicting
         get_chat_member result, not just delete them outright."""
         conn = sqlite3.connect(db_path)
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100123','dave','444','active')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100123','dave','444','active')")
         conn.commit()
         conn.close()
 
@@ -541,7 +541,7 @@ class TestRefreshusers:
 
     async def test_does_not_duplicate_already_tracked_admin(self, db_path):
         conn = sqlite3.connect(db_path)
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100123','existingadmin','555','passive')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100123','existingadmin','555','passive')")
         conn.commit()
         conn.close()
 
@@ -639,7 +639,7 @@ class TestRefreshusers:
     async def test_archives_changed_username(self, db_path):
         """A changed USER_NAME must be archived (comma-joined) and updated, not overwritten silently."""
         conn = sqlite3.connect(db_path)
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100123','oldname','111','active')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100123','oldname','111','active')")
         conn.commit()
         conn.close()
 
@@ -674,7 +674,7 @@ class TestRefreshusers:
 
     async def test_appends_further_archived_names_with_comma(self, db_path):
         conn = sqlite3.connect(db_path)
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100123','secondname','111','active')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100123','secondname','111','active')")
         conn.commit()
         conn.close()
 
@@ -706,7 +706,7 @@ class TestRefreshusers:
     async def test_marks_departed_user_as_left_in_sheet(self, db_path):
         """A Users-sheet row for this CHAT_ID whose person is confirmed gone must get STATUS=Left."""
         conn = sqlite3.connect(db_path)
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100123','gone','222','active')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100123','gone','222','active')")
         conn.commit()
         conn.close()
 
@@ -826,9 +826,9 @@ class TestRefreshusersall:
         insert_premium(db_path, chat_id="-100123")
         conn = sqlite3.connect(db_path)
         conn.execute(
-            "INSERT INTO sub_chats (chat_id, chat_name, is_monitored, owner_chat_id) VALUES ('-200','Downtown',1,'-100123')"
+            "INSERT INTO hub_chats (chat_id, chat_name, is_monitored, owner_chat_id) VALUES ('-200','Downtown',1,'-100123')"
         )
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-200','eve','555','active')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-200','eve','555','active')")
         conn.commit()
         conn.close()
 
@@ -853,14 +853,14 @@ class TestRefreshusersall:
             await users_cmds.refresh_all_chats(upd, ctx)
 
         conn2 = sqlite3.connect(db_path)
-        row = conn2.execute("SELECT username FROM main_group_users WHERE chat_id='-200' AND user_id='555'").fetchone()
+        row = conn2.execute("SELECT username FROM hub_users WHERE chat_id='-200' AND user_id='555'").fetchone()
         assert row is not None, "must NOT be removed - the admin list still confirms them as a current admin"
 
     async def test_syncs_each_monitored_group(self, db_path):
         insert_premium(db_path, chat_id="-100123")
         conn = sqlite3.connect(db_path)
         conn.execute(
-            "INSERT INTO sub_chats (chat_id, chat_name, is_monitored, owner_chat_id) VALUES ('-200','Downtown',1,'-100123')"
+            "INSERT INTO hub_chats (chat_id, chat_name, is_monitored, owner_chat_id) VALUES ('-200','Downtown',1,'-100123')"
         )
         conn.commit()
         conn.close()
@@ -890,7 +890,7 @@ class TestRefreshusersall:
         insert_premium(db_path, chat_id="-100123")
         conn = sqlite3.connect(db_path)
         conn.execute(
-            "INSERT INTO sub_chats (chat_id, chat_name, is_monitored, owner_chat_id) VALUES ('-200','Downtown',1,'-100123')"
+            "INSERT INTO hub_chats (chat_id, chat_name, is_monitored, owner_chat_id) VALUES ('-200','Downtown',1,'-100123')"
         )
         conn.commit()
         conn.close()
@@ -927,7 +927,7 @@ class TestRefreshusersall:
 class TestRefreshusersSurfacesUnresolvedExtraMembers:
     """People added via Verification Mode's Add Extra Member, who could not
     be resolved to a real user_id, live only in the active event's own
-    going_data - never in main_group_users (what /refreshusers actually
+    going_data - never in hub_users (what /refreshusers actually
     syncs to Sheets, which requires a real numeric USER_ID per row).
     Previously silently invisible; now surfaced explicitly in the report."""
 
@@ -995,7 +995,7 @@ class TestNotifyUsesListusersFormat:
                VALUES ('ev1','-1','1','Party','👍','❌',0,'[]','[]','{}','[]')"""
         )
         conn.execute(
-            "INSERT INTO main_group_users (chat_id, user_id, username, first_name, last_name, status) VALUES ('-1','100','alice','Alice','Smith','active')"
+            "INSERT INTO hub_users (chat_id, user_id, username, first_name, last_name, status) VALUES ('-1','100','alice','Alice','Smith','active')"
         )
         conn.commit()
 
@@ -1021,7 +1021,7 @@ class TestNotifyUsesListusersFormat:
             (json.dumps(["alice (100)"]),),
         )
         conn.execute(
-            "INSERT INTO main_group_users (chat_id, user_id, username, status) VALUES ('-1','100','alice','active')"
+            "INSERT INTO hub_users (chat_id, user_id, username, status) VALUES ('-1','100','alice','active')"
         )
         conn.commit()
 
@@ -1049,13 +1049,13 @@ class TestRefreshusersallCoversHubItself:
         conn = sqlite3.connect(db_path)
         insert_premium(db_path, chat_id="-100")
         conn.execute(
-            "INSERT INTO main_group_users (chat_id, user_id, username, first_name, last_name, status) VALUES ('-100','55','hubperson','Hub','Person','active')"
+            "INSERT INTO hub_users (chat_id, user_id, username, first_name, last_name, status) VALUES ('-100','55','hubperson','Hub','Person','active')"
         )
         conn.execute(
-            "INSERT INTO sub_chats (chat_id, owner_chat_id, alias, is_monitored, chat_name) VALUES ('-200','-100','child',1,'Monitored Child')"
+            "INSERT INTO hub_chats (chat_id, owner_chat_id, alias, is_monitored, chat_name) VALUES ('-200','-100','child',1,'Monitored Child')"
         )
         conn.execute(
-            "INSERT INTO main_group_users (chat_id, user_id, username, first_name, last_name, status) VALUES ('-200','7','childperson','Child','Person','active')"
+            "INSERT INTO hub_users (chat_id, user_id, username, first_name, last_name, status) VALUES ('-200','7','childperson','Child','Person','active')"
         )
         conn.commit()
 
@@ -1132,7 +1132,7 @@ class TestUpdateuserResolvesRealUserIdWhenPossible:
 
         conn = sqlite3.connect(db_path)
         row = conn.execute(
-            "SELECT user_id, first_name, last_name FROM main_group_users WHERE chat_id='-1' AND username='Serhiy'"
+            "SELECT user_id, first_name, last_name FROM hub_users WHERE chat_id='-1' AND username='Serhiy'"
         ).fetchone()
         assert row == ("555", "Serhiy", "Kovalenko")
 
@@ -1150,7 +1150,7 @@ class TestUpdateuserResolvesRealUserIdWhenPossible:
         replies = [c.args[0] for c in msg.reply_text.call_args_list]
         assert any("Could not resolve" in r for r in replies)
         conn = sqlite3.connect(db_path)
-        row = conn.execute("SELECT user_id, status FROM main_group_users WHERE chat_id='-1' AND username='Enes'").fetchone()
+        row = conn.execute("SELECT user_id, status FROM hub_users WHERE chat_id='-1' AND username='Enes'").fetchone()
         assert row is None, "unresolvable entries should not create any row at all anymore"
 
     async def test_existing_valid_user_id_is_never_overwritten(self, db_path):
@@ -1169,7 +1169,7 @@ class TestUpdateuserResolvesRealUserIdWhenPossible:
 
         conn = sqlite3.connect(db_path)
         row = conn.execute(
-            "SELECT user_id, status, last_name FROM main_group_users WHERE chat_id='-1' AND username='Serhiy'"
+            "SELECT user_id, status, last_name FROM hub_users WHERE chat_id='-1' AND username='Serhiy'"
         ).fetchone()
         assert row == ("999", "passive", "Original")
         # get_chat_administrators should never even be called - already resolved

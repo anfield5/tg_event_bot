@@ -156,8 +156,8 @@ class TestAgainstASheet:
 
     async def test_a_name_the_users_tab_does_not_know_is_found_in_the_database_of_a_monitored_chat(self, db_path):
         self.event(db_path)
-        sql(db_path, "INSERT INTO sub_chats (chat_id, owner_chat_id, is_monitored) VALUES ('-300', ?, 1)", HUB)
-        sql(db_path, "INSERT INTO main_group_users (chat_id, username, user_id) VALUES ('-300', 'typedname', '888')")
+        sql(db_path, "INSERT INTO hub_chats (chat_id, owner_chat_id, is_monitored) VALUES ('-300', ?, 1)", HUB)
+        sql(db_path, "INSERT INTO hub_users (chat_id, username, user_id) VALUES ('-300', 'typedname', '888')")
         book = book_with(eventusers=[["ev1", "typedname"]])
         plan, _, _ = await run(book, db_path, apply=True)
         assert sorted(book.roster()) == ["888"] and plan.fixes[0].source == "database"
@@ -165,13 +165,13 @@ class TestAgainstASheet:
     async def test_and_in_a_chat_the_event_was_shared_to(self, db_path):
         self.event(db_path)
         sql(db_path, "INSERT INTO event_shares (event_id, chat_id, message_id, share_mode, chat_type) VALUES ('ev1', '-200', '5', '-visible', 'channel')")
-        sql(db_path, "INSERT INTO main_group_users (chat_id, username, user_id) VALUES ('-200', 'typedname', '555')")
+        sql(db_path, "INSERT INTO hub_users (chat_id, username, user_id) VALUES ('-200', 'typedname', '555')")
         plan, _, _ = await run(book_with(eventusers=[["ev1", "typedname"]]), db_path)
         assert [f.new for f in plan.fixes if f.kind == fix.SHEET_CELL] == ["555"]
 
     async def test_somebody_tracked_only_in_an_unrelated_chat_is_not_used(self, db_path):
         self.event(db_path)
-        sql(db_path, "INSERT INTO main_group_users (chat_id, username, user_id) VALUES ('-999', 'typedname', '666')")
+        sql(db_path, "INSERT INTO hub_users (chat_id, username, user_id) VALUES ('-999', 'typedname', '666')")
         plan, _, _ = await run(book_with(eventusers=[["ev1", "typedname"]]), db_path)
         assert plan.fixes == [] and len(plan.unknown) == 1
 

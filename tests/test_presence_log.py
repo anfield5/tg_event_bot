@@ -203,7 +203,7 @@ class TestRefreshCommandsShowAnIncompleteSync:
         end = (datetime.now() + timedelta(days=30)).strftime("%Y-%m-%d %H:%M:%S")
         conn = sqlite3.connect(db_path)
         conn.execute("INSERT INTO all_groups (chat_id, type, subs_date_start, subs_date_end) VALUES ('-100123','PRO',?,?)", (end, end))
-        conn.execute("INSERT INTO sub_chats (chat_id, owner_chat_id, chat_type, chat_name, is_monitored) "
+        conn.execute("INSERT INTO hub_chats (chat_id, owner_chat_id, chat_type, chat_name, is_monitored) "
                      "VALUES ('-200', '-100123', 'group', 'Monitored Group', 1)")
         conn.commit()
         conn.close()
@@ -369,7 +369,7 @@ class TestLeftPendingQueue:
 
 def _track(db_path, chat_id, username, user_id, status="passive"):
     conn = sqlite3.connect(db_path)
-    conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES (?, ?, ?, ?)",
+    conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES (?, ?, ?, ?)",
                  (chat_id, username, user_id, status))
     conn.commit()
     conn.close()
@@ -424,7 +424,7 @@ class TestRefreshCommandsRecordPeopleWhoLeft:
         end = (datetime.now() + timedelta(days=30)).strftime("%Y-%m-%d %H:%M:%S")
         conn = sqlite3.connect(db_path)
         conn.execute("INSERT INTO all_groups (chat_id, type, subs_date_start, subs_date_end) VALUES ('-100123','PRO',?,?)", (end, end))
-        conn.execute("INSERT INTO sub_chats (chat_id, owner_chat_id, chat_type, chat_name, is_monitored) "
+        conn.execute("INSERT INTO hub_chats (chat_id, owner_chat_id, chat_type, chat_name, is_monitored) "
                      "VALUES ('-200', '-100123', 'group', 'Monitored Group', 1)")
         conn.commit()
         conn.close()

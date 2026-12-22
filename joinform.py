@@ -356,7 +356,7 @@ def _resolve_target(hub: str, value: str):
         return hub, "main"
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT chat_id, alias, chat_name FROM sub_chats WHERE owner_chat_id = ? OR owner_chat_id IS NULL", (hub,)).fetchall()
+            "SELECT chat_id, alias, chat_name FROM hub_chats WHERE owner_chat_id = ? OR owner_chat_id IS NULL", (hub,)).fetchall()
     for cid, alias, name in rows:
         if (alias and alias.lower() == low) or str(cid) == value.strip():
             return str(cid), alias or name or str(cid)

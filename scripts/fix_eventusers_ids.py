@@ -167,9 +167,9 @@ async def fix_hub(chat_id, db_path, apply=False) -> tuple:
         scope = {str(chat_id)}
         scope |= {str(r[0]) for r in conn.execute(
             "SELECT DISTINCT s.chat_id FROM event_shares s JOIN events e ON e.event_id = s.event_id WHERE e.chat_id = ?", (chat_id,))}
-        scope |= {str(r[0]) for r in conn.execute("SELECT chat_id FROM sub_chats WHERE owner_chat_id = ? AND is_monitored = 1", (chat_id,))}
+        scope |= {str(r[0]) for r in conn.execute("SELECT chat_id FROM hub_chats WHERE owner_chat_id = ? AND is_monitored = 1", (chat_id,))}
         marks = ",".join("?" * len(scope))
-        tracked = conn.execute(f"SELECT username, user_id FROM main_group_users WHERE chat_id IN ({marks})", tuple(scope)).fetchall()
+        tracked = conn.execute(f"SELECT username, user_id FROM hub_users WHERE chat_id IN ({marks})", tuple(scope)).fetchall()
         db_rows = conn.execute(
             "SELECT u.event_id, u.user_id FROM event_users u JOIN events e ON e.event_id = u.event_id WHERE e.chat_id = ?", (chat_id,)).fetchall()
         plan = plan_hub(sheet_rows, [(str(e), str(u)) for e, u in db_rows], event_names, username_index(users_records, tracked))

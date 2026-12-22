@@ -340,7 +340,7 @@ class TestOnChatMemberUpdateCapturesRealName:
         await main.on_chat_member_update(upd, MagicMock())
 
         conn = sqlite3.connect(db_path)
-        row = conn.execute("SELECT user_id, first_name, last_name FROM main_group_users WHERE chat_id='-1'").fetchone()
+        row = conn.execute("SELECT user_id, first_name, last_name FROM hub_users WHERE chat_id='-1'").fetchone()
         assert row == ("777", "New", "Person")
 
     async def test_leave_also_captures_name(self, db_path):
@@ -361,7 +361,7 @@ class TestOnChatMemberUpdateCapturesRealName:
         await main.on_chat_member_update(upd, MagicMock())
 
         conn = sqlite3.connect(db_path)
-        row = conn.execute("SELECT user_id, first_name, last_name, status FROM main_group_users WHERE chat_id='-1'").fetchone()
+        row = conn.execute("SELECT user_id, first_name, last_name, status FROM hub_users WHERE chat_id='-1'").fetchone()
         assert row == ("888", "Leaver", "Person", "passive")
 
 

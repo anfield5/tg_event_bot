@@ -313,7 +313,7 @@ class TestStatsCommand:
         """Real bug fixed (item 1): _compute_top_users aggregates
         across every chat (hub + children), but always passed the
         HUB's own chat_id to the get_display_name fallback lookup -
-        if a person's real main_group_users row lives under a CHILD
+        if a person's real hub_users row lives under a CHILD
         chat's chat_id (not the hub's), that chat-scoped lookup failed
         to find them, silently showing their username instead of
         "First Last". Now tracks the actual chat_id they were seen
@@ -323,7 +323,7 @@ class TestStatsCommand:
         # This person's name is ONLY on file under the CHILD chat -
         # never the hub.
         conn.execute(
-            "INSERT INTO main_group_users (chat_id, username, user_id, first_name, last_name) "
+            "INSERT INTO hub_users (chat_id, username, user_id, first_name, last_name) "
             "VALUES ('-200','mk10x2','555','Mykola','K')"
         )
         conn.execute(
@@ -496,7 +496,7 @@ class TestStatsCommand:
         while child rows keep "Events shared"."""
         conn = sqlite3.connect(db_path)
         conn.execute("INSERT INTO all_groups (chat_id, chat_name) VALUES ('-100','Main Hub')")
-        conn.execute("INSERT INTO sub_chats (chat_id, chat_name, owner_chat_id) VALUES ('-201','Child','-100')")
+        conn.execute("INSERT INTO hub_chats (chat_id, chat_name, owner_chat_id) VALUES ('-201','Child','-100')")
         conn.execute(
             "INSERT INTO events (event_id, chat_id, message_id, name, going_icon, notgoing_icon, "
             "event_status, going_data, notgoing_data, counters_data, kicked_data) "
@@ -524,8 +524,8 @@ class TestStatsCommand:
         conn = sqlite3.connect(db_path)
         conn.execute("INSERT INTO all_groups (chat_id, chat_name, type, subs_date_end) VALUES "
                      "('-100','Main Hub','PRO','2099-01-01 00:00:00')")
-        conn.execute("INSERT INTO sub_chats (chat_id, chat_name, owner_chat_id) VALUES ('-201','Popular Child','-100')")
-        conn.execute("INSERT INTO sub_chats (chat_id, chat_name, owner_chat_id) VALUES ('-202','Rare Child','-100')")
+        conn.execute("INSERT INTO hub_chats (chat_id, chat_name, owner_chat_id) VALUES ('-201','Popular Child','-100')")
+        conn.execute("INSERT INTO hub_chats (chat_id, chat_name, owner_chat_id) VALUES ('-202','Rare Child','-100')")
         for eid in range(3):
             conn.execute(
                 f"INSERT INTO events (event_id, chat_id, message_id, name, going_icon, notgoing_icon, "
@@ -555,7 +555,7 @@ class TestStatsCommand:
         across their events appear at all."""
         conn = sqlite3.connect(db_path)
         conn.execute("INSERT INTO all_groups (chat_id, chat_name) VALUES ('-100','Main Hub')")
-        conn.execute("INSERT INTO sub_chats (chat_id, chat_name, owner_chat_id) VALUES ('-201','Empty Child','-100')")
+        conn.execute("INSERT INTO hub_chats (chat_id, chat_name, owner_chat_id) VALUES ('-201','Empty Child','-100')")
         conn.execute(
             "INSERT INTO events (event_id, chat_id, message_id, name, going_icon, notgoing_icon, "
             "event_status, going_data, notgoing_data, counters_data, kicked_data) "
@@ -578,7 +578,7 @@ class TestStatsCommand:
         conn = sqlite3.connect(db_path)
         conn.execute("INSERT INTO all_groups (chat_id, chat_name) VALUES ('-100','Main Hub')")
         for i in range(1, 8):  # hub + 7 children = 8 total, needs 2 pages at 5/page
-            conn.execute(f"INSERT INTO sub_chats (chat_id, chat_name, owner_chat_id) VALUES ('-{200+i}','C{i}','-100')")
+            conn.execute(f"INSERT INTO hub_chats (chat_id, chat_name, owner_chat_id) VALUES ('-{200+i}','C{i}','-100')")
         conn.execute(
             "INSERT INTO events (event_id, chat_id, message_id, name, going_icon, notgoing_icon, "
             "event_status, going_data, notgoing_data, counters_data, kicked_data) "

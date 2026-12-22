@@ -18,7 +18,7 @@ covers setup and architecture, not day-to-day usage.
 | `handlers.py` | `/newevent`, `/editevent`, `/deleteevent`, `/notify`, `/shareevent`, `/waitlist`, the text router |
 | `users.py` | `/adduser`, `/updateuser`, `/listusers`, `/refreshusers` (`-all`) |
 | `stats.py` | `/stats` and its Users / Distribution screens, the owner report |
-| `owner.py` | owner commands: `/setsub`, `/updatefeature`, `/showtable`, `/lockbot`, `/version`, `/allchats` |
+| `owner.py` | owner commands: `/setsub`, `/updatefeature`, `/showtable`, `/lockbot`, `/version`, `/allgroups`, `/allchannels` |
 | `subscription.py` | tier checks (`is_premium`, `has_feature`, `require_feature`), `/setsheet`, `/plan` |
 | `aliases.py`, `monitors.py` | `/alias`, `/monitor` |
 | `db.py` / `db_schema.py` | queries and helpers / CREATE TABLEs, seed rows, migrations, indexes |
@@ -73,9 +73,9 @@ zone are chosen to minimize crossing lines.
 >   (`events_count_waitlist_joins`, created in `init_db`) adds the growth of
 >   `waitlist_data` to it, because entries are appended in several places; it is
 >   skipped on a SQLite build without JSON1 (the waitlist itself is unaffected).
-> - `sub_chats` is the one table of a hub's other chats: its aliases (`/alias add`), the monitored ones (`/monitor add`, `is_monitored`) and the chats an event is shared to; `owner_chat_id` is the hub it belongs to.
+> - `hub_chats` is the one table of a hub's other chats: its aliases (`/alias add`), the monitored ones (`/monitor add`, `is_monitored`) and the chats an event is shared to; `owner_chat_id` is the hub it belongs to.
 > - `left_pending` holds people a refresh confirmed as gone whose departure hasn't reached the Google
->   Sheet yet. `/refreshusers` deletes them from `main_group_users` immediately, so for someone with no
+>   Sheet yet. `/refreshusers` deletes them from `hub_users` immediately, so for someone with no
 >   `Users` row it is the only evidence left. Entries are dropped once the sheet has them; the stored
 >   time is the first detection, so a retry writes identical dates (no duplicate log rows).
 > - `actions_outbox` holds the `Actions`-tab rows waiting to be written to the Google Sheet (`actions_log.py`): a click queues its row here and a background task appends the rows of a burst in one go, then deletes them. A failed write is retried; a restart picks up what was waiting.
@@ -97,7 +97,7 @@ zone are chosen to minimize crossing lines.
 >   from the old boolean for any pre-existing row (`1` → `visible`, `0` →
 >   `hidden`) before dropping the column, so no existing event's setting
 >   is lost.
-> - `main_group_users`' primary key is now `(chat_id, user_id)`, not
+> - `hub_users`' primary key is now `(chat_id, user_id)`, not
 >   `(chat_id, username)` - a Telegram `@username` isn't a permanent
 >   identity (it can change, and a since-abandoned one can be reused by
 >   a completely different person), which caused a real incident where
@@ -281,6 +281,12 @@ and enforced for the DM-only category via `utils.require_dm_only()`:
 ## Command reference notes (4.14)
 
 - `/alias add|remove|list` (was `/setalias`, `/removealias`, `/listaliases`) and `/monitor add|remove|list` (was `/addmonitor`, `/removemonitor`, `/listmonitors`).
-- `/allchats [-pro | -c]` (was `/allgroups`, `/allchannels`), `/plan` (was `/status`).
+- `/plan` (was `/status`). `/allgroups` and `/allchannels` stay separate commands.
 - `/events [open]`, `/forgetuser <user id>`, `/settings` (owner, DM), `/joinform answers [n]` and `/help <command>` are new.
 - `command_log` keeps 90 days (`COMMAND_LOG_RETENTION_DAYS`, pruned daily); `actions_outbox.last_error` says why a Sheets write failed.
+
+## Schema changes in 4.15
+
+- `main_group_users` is now `hub_users` and `sub_chats` is now `hub_chats` (a chat linked to a hub: an alias and/or a monitored flag). An existing database is renamed in place on the first start (rows, keys and indexes are kept; `init_db` is safe to run again).
+- `PRAGMA user_version` is set (`db.SCHEMA_VERSION`, 2 from this release) so the file says which generation it is.
+- Not changed on purpose: the waitlist still lives in `events.waitlist_data`, `all_groups` / `all_channels` are still two tables, and there are no foreign keys yet.

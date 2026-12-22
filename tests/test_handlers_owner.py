@@ -1,5 +1,5 @@
 """
-Handler tests: Owner commands (/setsub, /updatefeature, /showtable, /lockbot, /allchats), /setsheet, /plan and the PRO / feature gates.
+Handler tests: Owner commands (/setsub, /updatefeature, /showtable, /lockbot, /allgroups, /allchannels), /setsheet, /plan and the PRO / feature gates.
 Split out of test_handlers_async.py in 4.14; shared helpers live in tests/handler_helpers.py.
 """
 
@@ -37,7 +37,7 @@ class TestPremiumGating:
         # And it must not have actually created anything
         conn = sqlite3.connect(db_path)
         cursor = conn.cursor()
-        cursor.execute("SELECT COUNT(*) FROM sub_chats")
+        cursor.execute("SELECT COUNT(*) FROM hub_chats")
         count = cursor.fetchone()[0]
         conn.close()
         assert count == 0
@@ -99,7 +99,7 @@ class TestPremiumGating:
 
         conn = sqlite3.connect(db_path)
         cursor = conn.cursor()
-        cursor.execute("SELECT alias FROM sub_chats WHERE chat_id='-200'")
+        cursor.execute("SELECT alias FROM hub_chats WHERE chat_id='-200'")
         row = cursor.fetchone()
         conn.close()
         assert row == ("downtown",)
@@ -118,7 +118,7 @@ class TestPremiumGating:
 
         conn = sqlite3.connect(db_path)
         cursor = conn.cursor()
-        cursor.execute("SELECT is_monitored FROM sub_chats WHERE chat_id='-200'")
+        cursor.execute("SELECT is_monitored FROM hub_chats WHERE chat_id='-200'")
         row = cursor.fetchone()
         conn.close()
         assert row == (1,)
@@ -280,7 +280,7 @@ class TestPlanCommand:
         assert "MySheet" in reply
 
 class TestAllgroupsAllchannels:
-    """Owner-only /allchats (with -pro filter, and -c for channels), paginated 10 at a time."""
+    """Owner-only /allgroups (with -pro filter) and /allchannels, paginated 10 at a time."""
 
     async def test_lists_all_groups(self, db_path):
         conn = sqlite3.connect(db_path)
@@ -952,7 +952,7 @@ class TestDeduplicatedProTierChecks:
         insert_premium(db_path, chat_id="-100123")
         conn = sqlite3.connect(db_path)
         conn.execute(
-            "INSERT INTO sub_chats (chat_id, owner_chat_id, chat_type, chat_name, is_monitored) "
+            "INSERT INTO hub_chats (chat_id, owner_chat_id, chat_type, chat_name, is_monitored) "
             "VALUES ('-200', '-100123', 'group', 'Monitored Group', 1)"
         )
         conn.commit()

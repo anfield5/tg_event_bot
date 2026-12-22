@@ -37,13 +37,13 @@ normalization, and that every documented date format actually parses.
 Checks a fresh `init_db()` call creates every required table, that legacy
 table names are gone, that `events` has the right columns (`event_date`,
 `event_status`) and does NOT have the old `is_open`/
-`is_cancelled` columns, that `main_group_users`/`main_chat_settings`/
+`is_cancelled` columns, that `hub_users`/`main_chat_settings`/
 `sub_groups` have their expected columns, that calling `init_db()` twice or
 three times doesn't fail or duplicate data, and that a legacy `'frozen'`
 status gets migrated to `'passive'`.
 
 ### `TestMigrationChatUsersRename` (1 test)
-The very old `chat_users` table must rename to `main_group_users`,
+The very old `chat_users` table must rename to `hub_users`,
 preserving existing rows.
 
 ### `TestMigrationChatSettingsRename` (2 tests)

@@ -628,7 +628,7 @@ class TestHandleExtraPlayerInput:
                event_status, going_data, notgoing_data, counters_data, kicked_data)
                VALUES ('ev1','-100123','1','Test','👍','❌',1,'[]','[]','{}','[]')"""
         )
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100123','bob','555','active')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100123','bob','555','active')")
         conn.commit()
         conn.close()
 
@@ -717,7 +717,7 @@ class TestHandleExtraPlayerInput:
         """Real bug fixed: the target person is often a member of a
         monitored/shared CHILD chat only, never the hub itself. Using
         the admin's own chat_id (wherever they're typing from) to look
-        up main_group_users previously failed to find such a person,
+        up hub_users previously failed to find such a person,
         falling back to a fake username-as-id row - creating a
         DUPLICATE alongside their genuine event_users row from the
         child chat, breaking guest increment/decrement (split across
@@ -734,7 +734,7 @@ class TestHandleExtraPlayerInput:
         )
         # Andr is tracked ONLY in the monitored channel (-200), never the hub (-100)
         conn.execute(
-            "INSERT INTO main_group_users (chat_id, username, user_id, first_name, last_name) "
+            "INSERT INTO hub_users (chat_id, username, user_id, first_name, last_name) "
             "VALUES ('-200','Andr','555','Andrew','Smith')"
         )
         conn.commit()
@@ -782,11 +782,11 @@ class TestHandleExtraPlayerInput:
         # Same person tracked in BOTH the hub (-100) and the child (-200),
         # with DIFFERENT user_ids to make it obvious which one won.
         conn.execute(
-            "INSERT INTO main_group_users (chat_id, username, user_id, first_name, last_name) "
+            "INSERT INTO hub_users (chat_id, username, user_id, first_name, last_name) "
             "VALUES ('-100','Andr','111','HubAndr','Person')"
         )
         conn.execute(
-            "INSERT INTO main_group_users (chat_id, username, user_id, first_name, last_name) "
+            "INSERT INTO hub_users (chat_id, username, user_id, first_name, last_name) "
             "VALUES ('-200','Andr','222','ChildAndr','Person')"
         )
         conn.commit()
@@ -821,8 +821,8 @@ class TestTrackEveryoneMessage:
 
     async def test_mentions_only_active_tracked_users(self, db_path):
         conn = sqlite3.connect(db_path)
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100123','alice','1','active')")
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100123','bob','2','passive')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100123','alice','1','active')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100123','bob','2','passive')")
         conn.commit()
         conn.close()
 
@@ -841,7 +841,7 @@ class TestTrackEveryoneMessage:
 
     async def test_no_mention_trigger_does_nothing(self, db_path):
         conn = sqlite3.connect(db_path)
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100123','alice','1','active')")
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100123','alice','1','active')")
         conn.commit()
         conn.close()
 
@@ -915,7 +915,7 @@ class TestCrossChatAlreadyAddedWarning:
                event_status, going_data, notgoing_data, counters_data, kicked_data)
                VALUES ('ev1','-100','1','Party','👍','❌',0,'[]','[]','{}','[]')"""
         )
-        conn.execute("INSERT INTO sub_chats (chat_id, owner_chat_id, alias, chat_type) VALUES ('-500','-100','mychannel','channel')")
+        conn.execute("INSERT INTO hub_chats (chat_id, owner_chat_id, alias, chat_type) VALUES ('-500','-100','mychannel','channel')")
         conn.execute("INSERT INTO event_shares (event_id, chat_id, message_id, share_mode, chat_type) VALUES ('ev1','-500','2','-visible','channel')")
         conn.execute("INSERT INTO event_users (event_id, chat_id, user_id, username, status, guests) VALUES ('ev1','-100','9','carol','going',0)")
         conn.commit()
@@ -936,7 +936,7 @@ class TestCrossChatAlreadyAddedWarning:
                event_status, going_data, notgoing_data, counters_data, kicked_data)
                VALUES ('ev1','-100','1','Party','👍','❌',0,'[]','[]','{}','[]')"""
         )
-        conn.execute("INSERT INTO sub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','child')")
+        conn.execute("INSERT INTO hub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','child')")
         conn.execute("INSERT INTO event_shares (event_id, chat_id, message_id, share_mode, chat_type) VALUES ('ev1','-200','2','-visible','group')")
         conn.commit()
 
@@ -1390,7 +1390,7 @@ class TestChildChatClickTracksUserForSheetsSync:
     of button_handler has its own early return, entirely bypassing the
     shared pending_track_user processing loop further down - meaning
     clicking Going/Not Going/etc in a child chat NEVER called track_user(),
-    so that person was invisible to main_group_users, and by extension
+    so that person was invisible to hub_users, and by extension
     invisible to /refreshusersall's Users sheet sync for that monitored
     chat, even though they took a real, tracked action there."""
 
@@ -1402,7 +1402,7 @@ class TestChildChatClickTracksUserForSheetsSync:
                VALUES ('ev1','-100','1','Party','👍','❌',0,'[]','[]','{}','[]')"""
         )
         conn.execute(
-            "INSERT INTO sub_chats (chat_id, owner_chat_id, alias, is_monitored, chat_name) VALUES ('-200','-100','child',1,'Monitored Child')"
+            "INSERT INTO hub_chats (chat_id, owner_chat_id, alias, is_monitored, chat_name) VALUES ('-200','-100','child',1,'Monitored Child')"
         )
         conn.execute(
             "INSERT INTO event_shares (event_id, chat_id, message_id, share_mode, chat_type) VALUES ('ev1','-200','2','-visible','group')"
@@ -1428,7 +1428,7 @@ class TestChildChatClickTracksUserForSheetsSync:
             await event_engine.button_handler(upd, ctx)
 
         row = conn.execute(
-            "SELECT username, user_id, status FROM main_group_users WHERE chat_id='-200'"
+            "SELECT username, user_id, status FROM hub_users WHERE chat_id='-200'"
         ).fetchall()
         assert row == [("newperson", "55", "active")]
 
@@ -1441,7 +1441,7 @@ class TestChildChatClickTracksUserForSheetsSync:
                VALUES ('ev1','-100','1','Party','👍','❌',0,'[]','[]','{}','[]')"""
         )
         conn.execute(
-            "INSERT INTO sub_chats (chat_id, owner_chat_id, alias, is_monitored, chat_name) VALUES ('-200','-100','child',1,'Monitored Child')"
+            "INSERT INTO hub_chats (chat_id, owner_chat_id, alias, is_monitored, chat_name) VALUES ('-200','-100','child',1,'Monitored Child')"
         )
         conn.commit()
 
@@ -1607,7 +1607,7 @@ class TestVerificationModeShowsRealNames:
     Real bug found and fixed while implementing this: child-chat
     participants were resolved against main_chat_id (the hub) instead
     of their OWN chat_id - since first_name/last_name are stored per
-    chat in main_group_users, this meant a child participant's real
+    chat in hub_users, this meant a child participant's real
     name could never be found, always falling back to their username."""
 
     async def test_master_going_participant_shows_real_name(self, db_path):
@@ -2230,7 +2230,7 @@ class TestGuestActionsAlwaysCaptureRealName:
 
         conn = sqlite3.connect(db_path)
         row = conn.execute(
-            "SELECT first_name, last_name FROM main_group_users WHERE chat_id=? AND username='andr_lia'",
+            "SELECT first_name, last_name FROM hub_users WHERE chat_id=? AND username='andr_lia'",
             (MAIN_CHAT,),
         ).fetchone()
         assert row == ("Andrii", "Liashchuk")
@@ -2239,7 +2239,7 @@ class TestGuestActionsAlwaysCaptureRealName:
         insert_event(db_path, event_id="ev1", chat_id=MAIN_CHAT, going="[]", counters=json.dumps({"bob": 2}))
         conn = sqlite3.connect(db_path)
         conn.execute(
-            "INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES (?, 'bob', '42', 'active')",
+            "INSERT INTO hub_users (chat_id, username, user_id, status) VALUES (?, 'bob', '42', 'active')",
             (MAIN_CHAT,),
         )
         conn.commit()
@@ -2254,7 +2254,7 @@ class TestGuestActionsAlwaysCaptureRealName:
 
         conn = sqlite3.connect(db_path)
         row = conn.execute(
-            "SELECT first_name, last_name FROM main_group_users WHERE chat_id=? AND username='bob'",
+            "SELECT first_name, last_name FROM hub_users WHERE chat_id=? AND username='bob'",
             (MAIN_CHAT,),
         ).fetchone()
         assert row == ("Bob", "Smith")
@@ -2263,7 +2263,7 @@ class TestGuestActionsAlwaysCaptureRealName:
         insert_event(db_path, event_id="ev1", chat_id=MAIN_CHAT, going="[]", counters=json.dumps({"carol": 3}))
         conn = sqlite3.connect(db_path)
         conn.execute(
-            "INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES (?, 'carol', '43', 'active')",
+            "INSERT INTO hub_users (chat_id, username, user_id, status) VALUES (?, 'carol', '43', 'active')",
             (MAIN_CHAT,),
         )
         conn.commit()
@@ -2278,7 +2278,7 @@ class TestGuestActionsAlwaysCaptureRealName:
 
         conn = sqlite3.connect(db_path)
         row = conn.execute(
-            "SELECT first_name, last_name FROM main_group_users WHERE chat_id=? AND username='carol'",
+            "SELECT first_name, last_name FROM hub_users WHERE chat_id=? AND username='carol'",
             (MAIN_CHAT,),
         ).fetchone()
         assert row == ("Carol", "Jones")
@@ -2306,7 +2306,7 @@ class TestGuestActionsAlwaysCaptureRealName:
 
         conn = sqlite3.connect(db_path)
         row = conn.execute(
-            "SELECT first_name, last_name FROM main_group_users WHERE chat_id=? AND username='dave'",
+            "SELECT first_name, last_name FROM hub_users WHERE chat_id=? AND username='dave'",
             (MAIN_CHAT,),
         ).fetchone()
         assert row == ("Dave", "Lee")
@@ -2314,8 +2314,8 @@ class TestGuestActionsAlwaysCaptureRealName:
 class TestNotGoingEmbedsUserIdDirectly:
     """Real bug found: the master hub's Not Going list stored only bare
     usernames (no id), relying entirely on a fallback lookup-by-username
-    in main_group_users at render time. This is fragile whenever
-    main_group_users doesn't have a matching row for any reason (never
+    in hub_users at render time. This is fragile whenever
+    hub_users doesn't have a matching row for any reason (never
     tracked, deleted, or - for someone with no real @username - keyed
     under their changeable first_name rather than a stable identifier).
     Fixed by embedding the real user_id directly in each Not Going
@@ -2342,10 +2342,10 @@ class TestNotGoingEmbedsUserIdDirectly:
 
     async def test_notgoing_stays_clickable_even_if_main_group_users_row_missing(self, db_path):
         """The actual payoff: renders correctly even with ZERO
-        supporting data in main_group_users, since the id travels with
+        supporting data in hub_users, since the id travels with
         the entry itself now."""
         insert_event(db_path, event_id="ev1", chat_id=MAIN_CHAT, going="[]", notgoing=json.dumps(["Andr (777)"]))
-        # Deliberately no main_group_users row at all for this chat/user
+        # Deliberately no hub_users row at all for this chat/user
 
         bot = make_bot()
         ctx = make_context(bot=bot)
@@ -2426,7 +2426,7 @@ class TestVariantBUnification:
         chat_id - not by any special-cased master-only logic anymore."""
         insert_event(db_path, event_id="ev1", chat_id=MAIN_CHAT, going="[]")
         conn = sqlite3.connect(db_path)
-        conn.execute("INSERT INTO sub_chats (chat_id, owner_chat_id, alias) VALUES ('-200', ?, 'child')", (MAIN_CHAT,))
+        conn.execute("INSERT INTO hub_chats (chat_id, owner_chat_id, alias) VALUES ('-200', ?, 'child')", (MAIN_CHAT,))
         conn.execute("INSERT INTO event_shares (event_id, chat_id, message_id, share_mode, chat_type) VALUES ('ev1','-200','2','-visible','group')")
         conn.commit()
 

@@ -153,7 +153,7 @@ class TestCommandDestinationClassification:
     def test_type_3_commands_are_exactly_these_twelve(self):
         type_3 = {k for k, v in COMMAND_DESTINATION_TYPE.items() if v == 3}
         assert type_3 == {
-            "switchgroup", "start", "lockbot", "allchats",
+            "switchgroup", "start", "lockbot", "allgroups", "allchannels",
             "updatefeature", "setsub", "setsheet", "showtable", "version", "geminimodel", "settings",
         }
 
@@ -217,7 +217,8 @@ class TestCommandDestinationTypeMatchesRealCode:
         "switchgroup": ("switchgroup_command", "hub_resolver.py"),
         "start": ("start_command", "hub_resolver.py"),
         "lockbot": ("lockbot", "owner.py"),
-        "allchats": ("allchats_command", "owner.py"),
+        "allgroups": ("allgroups_command", "owner.py"),
+        "allchannels": ("allchannels_command", "owner.py"),
         "updatefeature": ("updatefeature", "owner.py"),
         "setsub": ("setsub", "owner.py"),
         "setsheet": ("setsheet", "subscription.py"),
@@ -244,7 +245,7 @@ class TestCommandDestinationTypeMatchesRealCode:
             "TYPE_3_FUNCTIONS in this test must be kept in sync with COMMAND_DESTINATION_TYPE"
 
     @pytest.mark.parametrize("command_key", [
-        "switchgroup", "start", "lockbot", "allchats",
+        "switchgroup", "start", "lockbot", "allgroups", "allchannels",
         "updatefeature", "setsub", "setsheet", "showtable", "settings",
     ])
     def test_type_3_command_actually_calls_require_dm_only(self, command_key):

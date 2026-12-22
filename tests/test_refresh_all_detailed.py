@@ -71,9 +71,9 @@ class TestSyncStats:
 def _world(db_path):
     conn = sqlite3.connect(db_path)
     insert_premium(db_path, chat_id="-100")
-    conn.execute("INSERT INTO main_group_users (chat_id, user_id, username, first_name, last_name, status) VALUES ('-100','55','hubperson','Hub','Person','active')")
-    conn.execute("INSERT INTO sub_chats (chat_id, owner_chat_id, alias, is_monitored, chat_name) VALUES ('-200','-100','child',1,'Kids_Chat')")
-    conn.execute("INSERT INTO main_group_users (chat_id, user_id, username, first_name, last_name, status) VALUES ('-200','7','kid','Kid','One','active')")
+    conn.execute("INSERT INTO hub_users (chat_id, user_id, username, first_name, last_name, status) VALUES ('-100','55','hubperson','Hub','Person','active')")
+    conn.execute("INSERT INTO hub_chats (chat_id, owner_chat_id, alias, is_monitored, chat_name) VALUES ('-200','-100','child',1,'Kids_Chat')")
+    conn.execute("INSERT INTO hub_users (chat_id, user_id, username, first_name, last_name, status) VALUES ('-200','7','kid','Kid','One','active')")
     conn.commit(); conn.close()
 
 

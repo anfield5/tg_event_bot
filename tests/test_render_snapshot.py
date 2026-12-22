@@ -33,7 +33,7 @@ TITLES = {"get_chat_ok": lambda cid: MagicMock(title=f"Ünï ({cid})_x"), "empty
 
 def seed(db_path, status, ngl, wl, mode1, mode2, guests):
     c = sqlite3.connect(db_path)
-    for t in ("events", "event_users", "event_shares", "main_group_users"):
+    for t in ("events", "event_users", "event_shares", "hub_users"):
         c.execute(f"DELETE FROM {t}")
     wlist = [
         {"chat_id": HUB, "chat_name": None, "username": "wl_hub", "user_id": "81", "timestamp": "t1"},
@@ -52,7 +52,7 @@ def seed(db_path, status, ngl, wl, mode1, mode2, guests):
     for chat, uid, name, st, g in rows:
         c.execute("INSERT INTO event_users (event_id, chat_id, user_id, username, status, guests, first_name, last_name) VALUES ('ev1', ?, ?, ?, ?, ?, ?, 'Z')",
                   (chat, uid, name, st, g, name.title()))
-        c.execute("INSERT OR IGNORE INTO main_group_users (chat_id, username, user_id, first_name, last_name, status) VALUES (?, ?, ?, ?, 'Z', 'active')",
+        c.execute("INSERT OR IGNORE INTO hub_users (chat_id, username, user_id, first_name, last_name, status) VALUES (?, ?, ?, ?, 'Z', 'active')",
                   (chat, name, uid, name.title()))
     c.execute("INSERT INTO event_shares (event_id, chat_id, message_id, share_mode, chat_type) VALUES ('ev1', ?, '2', ?, 'group')", (CH1, mode1))
     c.execute("INSERT INTO event_shares (event_id, chat_id, message_id, share_mode, chat_type, share_notgoing_visibility, share_waitlist_visibility) "

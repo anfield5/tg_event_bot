@@ -129,7 +129,7 @@ def known_ids_by_username(conn) -> dict:
     """{username (casefolded): a real numeric id} from everything the bot has tracked - to tell when a typed-in name is
     nowadays known with a real id."""
     found = {}
-    for username, user_id in conn.execute("SELECT username, user_id FROM main_group_users WHERE username IS NOT NULL"):
+    for username, user_id in conn.execute("SELECT username, user_id FROM hub_users WHERE username IS NOT NULL"):
         if username and _is_real_id(user_id):
             found.setdefault(str(username).casefold(), str(user_id))
     return found

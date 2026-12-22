@@ -83,7 +83,7 @@ def hub_chats(db_path):
     rows = [("-200", HUB, "kids", "Kids Group", 1),      # monitored, aliased
             ("-300", HUB, None, "News Channel", 1),      # monitored, no alias
             ("-400", HUB, "share", "Share Only", 0)]     # alias only - not monitored
-    conn.executemany("INSERT INTO sub_chats (chat_id, owner_chat_id, alias, chat_name, is_monitored) VALUES (?, ?, ?, ?, ?)", rows)
+    conn.executemany("INSERT INTO hub_chats (chat_id, owner_chat_id, alias, chat_name, is_monitored) VALUES (?, ?, ?, ?, ?)", rows)
     conn.commit()
     conn.close()
 
@@ -121,7 +121,7 @@ class TestResolveScope:
 
     def test_other_hubs_chats_are_invisible(self, hub_chats, db_path):
         conn = sqlite3.connect(db_path)
-        conn.execute("INSERT INTO sub_chats (chat_id, owner_chat_id, alias, is_monitored) VALUES ('-900', '-999', 'theirs', 1)")
+        conn.execute("INSERT INTO hub_chats (chat_id, owner_chat_id, alias, is_monitored) VALUES ('-900', '-999', 'theirs', 1)")
         conn.commit()
         conn.close()
         assert "-900" not in who.resolve_scope(HUB, None)[0]["chats"]

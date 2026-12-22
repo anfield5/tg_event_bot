@@ -491,7 +491,7 @@ class TestDistributionHelpShowsLiveShareLimit:
         hub itself shows unlimited."""
         insert_premium(db_path, chat_id="-100")
         conn = sqlite3.connect(db_path)
-        conn.execute("INSERT INTO sub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','child')")
+        conn.execute("INSERT INTO hub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','child')")
         conn.commit()
 
         def render(chat_id):
@@ -808,7 +808,7 @@ class TestHelpAuditFindings:
             await help_system.help_command(upd, ctx)
 
             text = "".join(help_system._build_owner_help_text(c) for c, _ in help_system.OWNER_HELP_CATEGORIES)
-            for cmd in ["/setsub", "/allchats", "/updatefeature"]:
+            for cmd in ["/setsub", "/allgroups", "/allchannels", "/updatefeature"]:
                 assert cmd in text
 
 class TestHelpDefensiveCheckMatchesButtonRendering:
@@ -1166,7 +1166,7 @@ class TestHelpOwnerFlagReducedToTwoForms:
 class TestOwnerHelpSingleToggle:
     """The owner-only screen (only reachable via /help -a) now has a
     SINGLE toggle for the whole screen, not a 2-way accordion between
-    /updatefeature and /allchats - expanding shows BOTH commands'
+    /updatefeature and /allgroups - expanding shows BOTH commands'
     flag details together, matching the requirement that every screen
     has exactly one "More about Flags" button regardless of how many
     flagged commands it covers."""

@@ -37,8 +37,8 @@ Setup takes about 30-45 minutes the first time. Have the Hub's and Child's ids a
 | 6 | A | DM | `/setsheet <sheet URL>` | Sheet bound to the Hub | |
 | 7 | A | DM | `/plan` | Names the Hub: PRO, due date, bound sheet | |
 | 8 | A | DM | `/chatid` | The **Hub's** id and name - not the DM's own id (the Hub is the group selected in step 5) | |
-| 9 | O | DM | `/allchats` | Hub, Child and the FREE hub are listed | |
-| 10 | O | DM | `/allchats -c` | Channel is listed | |
+| 9 | O | DM | `/allgroups` | Hub, Child and the FREE hub are listed | |
+| 10 | O | DM | `/allchannels` | Channel is listed | |
 | 11 | O | DM | `/showtable all_features <scratch tab>` | The scratch tab of the Control Sheet is filled with the table | |
 | 12 | O | DM | `/updatefeature deleteevent -minlevel pro` | Level changed (it is used in phase 5) | |
 
@@ -217,7 +217,7 @@ Every command ran once; every event button was used (Going, Not Going, ADD, DROP
 | H4 (the `/reopen <name or id>` success path) | reopening an event by name would leave `Second` open and break the later steps; the tour only checks that it is refused beside an open event |
 | exploratory charters | concurrency, hostile text, stale buttons, client differences |
 
-Also untouched: the `--apply` mode of `repair_event_users.py`, `fix_eventusers_ids.py` and `check_events_amount.py` (they need a deliberately damaged sheet: delete one `EventUsers` row, run `repair_event_users.py --apply`, then the audit - about 3 minutes), the audit's `--telegram` mode, the **Back** button of verification mode, `-gi/-ni`, `-ngl`, `-sngl`, `-wl hidden`, `-clc on`, `/allchats -pro` and list paging.
+Also untouched: the `--apply` mode of `repair_event_users.py`, `fix_eventusers_ids.py` and `check_events_amount.py` (they need a deliberately damaged sheet: delete one `EventUsers` row, run `repair_event_users.py --apply`, then the audit - about 3 minutes), the audit's `--telegram` mode, the **Back** button of verification mode, `-gi/-ni`, `-ngl`, `-sngl`, `-wl hidden`, `-clc on`, `/allgroups -pro` and list paging.
 
 ## Time estimate
 

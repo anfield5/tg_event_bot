@@ -153,7 +153,7 @@ class TestWhatItFixes:
 class TestTypedInPeople:
     def _known(self, db_path, username="typedname", user_id="777"):
         conn = sqlite3.connect(db_path)
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id) VALUES (?, ?, ?)", (HUB, username, user_id))
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id) VALUES (?, ?, ?)", (HUB, username, user_id))
         conn.commit()
         conn.close()
 

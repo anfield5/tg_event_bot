@@ -27,7 +27,7 @@ def sql(db_path, statement, *params):
 def rows(db_path):
     conn = sqlite3.connect(db_path)
     try:
-        return conn.execute("SELECT chat_id, chat_type, chat_name, owner_chat_id, alias, is_monitored FROM sub_chats ORDER BY id").fetchall()
+        return conn.execute("SELECT chat_id, chat_type, chat_name, owner_chat_id, alias, is_monitored FROM hub_chats ORDER BY id").fetchall()
     finally:
         conn.close()
 
@@ -130,7 +130,7 @@ class TestAddMonitor:
         assert rows(db_path)[0][0] == TARGET
 
     async def test_an_existing_alias_row_is_switched_on_not_duplicated(self, db_path, pro):
-        sql(db_path, "INSERT INTO sub_chats (chat_id, chat_type, chat_name, owner_chat_id, alias, is_monitored) VALUES (?, 'group', 'Old', ?, 'tv', 0)", TARGET, HUB)
+        sql(db_path, "INSERT INTO hub_chats (chat_id, chat_type, chat_name, owner_chat_id, alias, is_monitored) VALUES (?, 'group', 'Old', ?, 'tv', 0)", TARGET, HUB)
         await call(monitors.addmonitor, [TARGET])
         assert rows(db_path) == [(TARGET, "group", "Target Group", HUB, "tv", 1)]
 
@@ -140,7 +140,7 @@ class TestAddMonitor:
         assert len(rows(db_path)) == 1
 
     async def test_another_hubs_row_for_the_same_chat_is_left_alone(self, db_path, pro):
-        sql(db_path, "INSERT INTO sub_chats (chat_id, chat_type, chat_name, owner_chat_id, is_monitored) VALUES (?, 'group', 'Theirs', '-999', 1)", TARGET)
+        sql(db_path, "INSERT INTO hub_chats (chat_id, chat_type, chat_name, owner_chat_id, is_monitored) VALUES (?, 'group', 'Theirs', '-999', 1)", TARGET)
         await call(monitors.addmonitor, [TARGET])
         assert sorted(r[3] for r in rows(db_path)) == ["-100123", "-999"]
 
@@ -155,7 +155,7 @@ class TestAddMonitor:
 
 class TestRemoveMonitor:
     def monitor(self, db_path, alias=None, owner=HUB, chat=TARGET, monitored=1):
-        sql(db_path, "INSERT INTO sub_chats (chat_id, chat_type, chat_name, owner_chat_id, alias, is_monitored) VALUES (?, 'group', 'Target Group', ?, ?, ?)",
+        sql(db_path, "INSERT INTO hub_chats (chat_id, chat_type, chat_name, owner_chat_id, alias, is_monitored) VALUES (?, 'group', 'Target Group', ?, ?, ?)",
             chat, owner, alias, monitored)
 
     async def test_it_needs_a_chat_id(self, db_path, pro):
@@ -195,15 +195,15 @@ class TestListMonitors:
         assert "No monitors configured" in (await call(monitors.listmonitors, []))[0]
 
     async def test_it_lists_name_type_and_id_of_this_hubs_monitors_only(self, db_path, pro):
-        sql(db_path, "INSERT INTO sub_chats (chat_id, chat_type, chat_name, owner_chat_id, is_monitored) VALUES ('-1', 'group', 'Mine', ?, 1)", HUB)
-        sql(db_path, "INSERT INTO sub_chats (chat_id, chat_type, chat_name, owner_chat_id, is_monitored) VALUES ('-2', 'channel', 'Old', NULL, 1)")
-        sql(db_path, "INSERT INTO sub_chats (chat_id, chat_type, chat_name, owner_chat_id, is_monitored) VALUES ('-3', 'group', 'Theirs', '-999', 1)")
-        sql(db_path, "INSERT INTO sub_chats (chat_id, chat_type, chat_name, owner_chat_id, alias, is_monitored) VALUES ('-4', 'group', 'AliasOnly', ?, 'x', 0)", HUB)
+        sql(db_path, "INSERT INTO hub_chats (chat_id, chat_type, chat_name, owner_chat_id, is_monitored) VALUES ('-1', 'group', 'Mine', ?, 1)", HUB)
+        sql(db_path, "INSERT INTO hub_chats (chat_id, chat_type, chat_name, owner_chat_id, is_monitored) VALUES ('-2', 'channel', 'Old', NULL, 1)")
+        sql(db_path, "INSERT INTO hub_chats (chat_id, chat_type, chat_name, owner_chat_id, is_monitored) VALUES ('-3', 'group', 'Theirs', '-999', 1)")
+        sql(db_path, "INSERT INTO hub_chats (chat_id, chat_type, chat_name, owner_chat_id, alias, is_monitored) VALUES ('-4', 'group', 'AliasOnly', ?, 'x', 0)", HUB)
         text = (await call(monitors.listmonitors, []))[0]
         assert "name: `Mine`" in text and "type: group" in text and "id: `\\-1`" in text
         assert "Old" in text and "channel" in text, "a row without an owner belongs to every hub"
         assert "Theirs" not in text and "AliasOnly" not in text
 
     async def test_names_are_escaped(self, db_path, pro):
-        sql(db_path, "INSERT INTO sub_chats (chat_id, chat_type, chat_name, owner_chat_id, is_monitored) VALUES ('-1', 'group', 'A_B (c)', ?, 1)", HUB)
+        sql(db_path, "INSERT INTO hub_chats (chat_id, chat_type, chat_name, owner_chat_id, is_monitored) VALUES ('-1', 'group', 'A_B (c)', ?, 1)", HUB)
         assert "`A\\_B \\(c\\)`" in (await call(monitors.listmonitors, []))[0]

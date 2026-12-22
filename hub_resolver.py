@@ -16,7 +16,7 @@ How it works:
          (context.user_data["selected_hub_chat_id"]), it's used
          immediately - no lookup, no picker, no repeated questions.
        - Otherwise, every group the bot is currently in (all_groups UNIONed
-         with the older main_group_users, which catches groups added
+         with the older hub_users, which catches groups added
          before all_groups existed) is checked with a LIVE
          get_chat_member call - not a cached/assumed status - to see if
          the person messaging the bot is a real admin there.
@@ -66,20 +66,20 @@ async def _get_known_candidate_chats(context: ContextTypes.DEFAULT_TYPE, user_id
     """
     Returns [(chat_id, display_name), ...] for every chat_id the bot has ANY
     record of (from all_groups, populated going forward by the
-    MY_CHAT_MEMBER handler, UNIONed with main_group_users, which has
+    MY_CHAT_MEMBER handler, UNIONed with hub_users, which has
     existed much longer and is populated by the older per-user
     ChatMemberHandler plus most commands) where `user_id` is a real,
     currently-verified admin.
 
     all_groups alone would miss every group the bot was added to BEFORE
-    that table existed - main_group_users is the fallback that catches
+    that table existed - hub_users is the fallback that catches
     those, since it's been populated since v2.0.
     """
     with get_connection() as conn:
         cursor = conn.cursor()
         cursor.execute("SELECT chat_id, chat_name FROM all_groups")
         from_all_groups = {str(cid): name for cid, name in cursor.fetchall()}
-        cursor.execute("SELECT DISTINCT chat_id FROM main_group_users")
+        cursor.execute("SELECT DISTINCT chat_id FROM hub_users")
         from_main_group_users = {str(row[0]) for row in cursor.fetchall()}
 
     all_chat_ids = set(from_all_groups) | from_main_group_users

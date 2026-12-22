@@ -102,7 +102,7 @@ def resolve_scope(hub_chat_id, chat_value):
     hub = str(hub_chat_id)
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT chat_id, alias, chat_name, is_monitored FROM sub_chats WHERE owner_chat_id = ? OR owner_chat_id IS NULL",
+            "SELECT chat_id, alias, chat_name, is_monitored FROM hub_chats WHERE owner_chat_id = ? OR owner_chat_id IS NULL",
             (hub,),
         ).fetchall()
     known, by_alias = {}, {}
@@ -112,12 +112,12 @@ def resolve_scope(hub_chat_id, chat_value):
         if alias:
             by_alias[alias.lower()] = cid
     labels = {hub: MAIN, **{cid: lab for cid, (lab, _m) in known.items() if cid != hub}}
-    monitored_chats = {cid: lab for cid, (lab, mon) in known.items() if mon and cid != hub}
+    hub_chats = {cid: lab for cid, (lab, mon) in known.items() if mon and cid != hub}
 
     value = (chat_value or ALL).strip()
     low = value.lower()
     if low == ALL:
-        return {"is_all": True, "chats": {hub: MAIN, **monitored_chats}, "unmonitored": set(), "labels": labels}, None
+        return {"is_all": True, "chats": {hub: MAIN, **hub_chats}, "unmonitored": set(), "labels": labels}, None
     cid = hub if (low == MAIN or value == hub) else (by_alias.get(low) or (value if value in known else None))
     if cid is None:
         aliases = ", ".join(sorted(by_alias)) or "none yet"

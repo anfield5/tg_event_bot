@@ -108,7 +108,7 @@
 <rect x="54.0" y="305" width="220" height="154" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="1"/>
 <rect x="54.0" y="305" width="220" height="32" rx="8" fill="#5F5E5A"/>
 <rect x="54.0" y="329" width="220" height="8" fill="#5F5E5A"/>
-<text x="64.0" y="321" font-size="12" font-weight="600" fill="#ffffff" dominant-baseline="central">sub_chats</text>
+<text x="64.0" y="321" font-size="12" font-weight="600" fill="#ffffff" dominant-baseline="central">hub_chats</text>
 <text x="64.0" y="351" font-size="9.5" font-weight="600" fill="#2C2C2A" dominant-baseline="central">id PK</text>
 <rect x="55.0" y="360" width="218" height="18" fill="#D3D1C7" opacity="0.35"/>
 <text x="64.0" y="369" font-size="9.5" font-weight="400" fill="#2C2C2A" dominant-baseline="central">chat_id</text>
@@ -121,7 +121,7 @@
 <rect x="626.0" y="718" width="220" height="154" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="1"/>
 <rect x="626.0" y="718" width="220" height="32" rx="8" fill="#5F5E5A"/>
 <rect x="626.0" y="742" width="220" height="8" fill="#5F5E5A"/>
-<text x="636.0" y="734" font-size="12" font-weight="600" fill="#ffffff" dominant-baseline="central">main_group_users</text>
+<text x="636.0" y="734" font-size="12" font-weight="600" fill="#ffffff" dominant-baseline="central">hub_users</text>
 <text x="636.0" y="764" font-size="9.5" font-weight="600" fill="#2C2C2A" dominant-baseline="central">chat_id PK</text>
 <rect x="627.0" y="773" width="218" height="18" fill="#D3D1C7" opacity="0.35"/>
 <text x="636.0" y="782" font-size="9.5" font-weight="400" fill="#2C2C2A" dominant-baseline="central">username</text>

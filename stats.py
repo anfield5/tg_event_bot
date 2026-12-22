@@ -662,7 +662,7 @@ def _compute_distribution(hub_chat_id: str, period: str):
             if share_chat_id == hub_chat_id:
                 cursor.execute("SELECT chat_name FROM all_groups WHERE chat_id = ?", (hub_chat_id,))
             else:
-                cursor.execute("SELECT chat_name FROM sub_chats WHERE chat_id = ?", (share_chat_id,))
+                cursor.execute("SELECT chat_name FROM hub_chats WHERE chat_id = ?", (share_chat_id,))
             row = cursor.fetchone()
             chat_name = row[0] if row and row[0] else share_chat_id
 

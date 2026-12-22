@@ -49,7 +49,7 @@ def make_pro(db_path, chat=HUB):
 
 
 def add_child(db_path, alias="child"):
-    sql(db_path, "INSERT INTO sub_chats (chat_id, owner_chat_id, alias, chat_name) VALUES (?, ?, ?, 'Child group')", CHILD, HUB, alias)
+    sql(db_path, "INSERT INTO hub_chats (chat_id, owner_chat_id, alias, chat_name) VALUES (?, ?, ?, 'Child group')", CHILD, HUB, alias)
 
 
 def bot_with(invite_right=True, admin_ids=(ADMIN,)):

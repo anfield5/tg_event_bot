@@ -135,7 +135,7 @@ class TestWaitlistCommand:
                 {"chat_id": "-200", "chat_name": None, "username": "erin", "user_id": "5", "timestamp": "t"},
             ]),),
         )
-        conn.execute("INSERT INTO sub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','childgroup')")
+        conn.execute("INSERT INTO hub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','childgroup')")
         conn.commit()
         conn.close()
 
@@ -163,7 +163,7 @@ class TestWaitlistCommand:
                 {"chat_id": "-200", "chat_name": None, "username": "erin", "user_id": "5", "timestamp": "t"},
             ]),),
         )
-        conn.execute("INSERT INTO sub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','childgroup')")
+        conn.execute("INSERT INTO hub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','childgroup')")
         conn.commit()
         conn.close()
 
@@ -219,7 +219,7 @@ class TestShareeventCapacityBlock:
                VALUES ('ev1','-100','1','Party','👍','❌',0,?,'[]','{}','[]',2)""",
             (json.dumps(["alice (1)", "bob (2)"]),),
         )
-        conn.execute("INSERT INTO sub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','childgroup')")
+        conn.execute("INSERT INTO hub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','childgroup')")
         conn.commit()
         conn.close()
 
@@ -244,7 +244,7 @@ class TestShareeventCapacityBlock:
                VALUES ('ev1','-100','1','Party','👍','❌',0,?,'[]','{}','[]',10)""",
             (json.dumps(["alice (1)"]),),
         )
-        conn.execute("INSERT INTO sub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','childgroup')")
+        conn.execute("INSERT INTO hub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','childgroup')")
         conn.commit()
         conn.close()
 
@@ -760,7 +760,7 @@ class TestStandbyClickIsIdempotent:
                VALUES ('ev1','-100','1','Party','👍','❌',0,?,'[]','{}','[]',2,'[]')""",
             (json.dumps(["alice (1)", "bob (2)"]),),
         )
-        conn.execute("INSERT INTO sub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','child')")
+        conn.execute("INSERT INTO hub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','child')")
         conn.execute("INSERT INTO event_shares (event_id, chat_id, message_id, share_mode, chat_type) VALUES ('ev1','-200','2','-visible','group')")
         conn.commit()
         conn.close()
@@ -812,7 +812,7 @@ class TestChildChatWaitlistPersistenceBug:
                VALUES ('ev1','-100','1','Party','👍','❌',0,?,'[]','{}','[]',2,'[]')""",
             (json.dumps(["alice (1)", "bob (2)"]),),
         )
-        conn.execute("INSERT INTO sub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','child')")
+        conn.execute("INSERT INTO hub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','child')")
         conn.execute(
             "INSERT INTO event_shares (event_id, chat_id, message_id, share_mode, chat_type) VALUES ('ev1','-200','2','-visible','group')"
         )
@@ -833,7 +833,7 @@ class TestChildChatWaitlistPersistenceBug:
                event_status, going_data, notgoing_data, counters_data, kicked_data, total_limit, waitlist_data)
                VALUES ('ev1','-100','1','Party','👍','❌',0,'[]','[]','{}','[]',1,'[]')"""
         )
-        conn.execute("INSERT INTO sub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','child')")
+        conn.execute("INSERT INTO hub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','child')")
         conn.execute(
             "INSERT INTO event_shares (event_id, chat_id, message_id, share_mode, chat_type) VALUES ('ev1','-200','2','-visible','group')"
         )
@@ -909,7 +909,7 @@ class TestAddGuestGoesToWaitlist:
                event_status, going_data, notgoing_data, counters_data, kicked_data, total_limit)
                VALUES ('ev1','-100','1','Party','👍','❌',0,'[]','[]','{}','[]',1)"""
         )
-        conn.execute("INSERT INTO sub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','child')")
+        conn.execute("INSERT INTO hub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','child')")
         conn.execute("INSERT INTO event_shares (event_id, chat_id, message_id, share_mode, chat_type) VALUES ('ev1','-200','2','-visible','group')")
         conn.execute("INSERT INTO event_users (event_id, chat_id, user_id, username, status, guests) VALUES ('ev1','-200','5','erin','going',0)")
         conn.commit()
@@ -1049,7 +1049,7 @@ class TestDropGuestTriggersWaitlistPromotion:
                VALUES ('ev1','-100','1','Party','👍','❌',0,'[]','[]','{}','[]',2,?)""",
             (json.dumps([{"chat_id": "-200", "chat_name": None, "username": "dave", "user_id": "7", "timestamp": "t"}]),),
         )
-        conn.execute("INSERT INTO sub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','child')")
+        conn.execute("INSERT INTO hub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','child')")
         conn.execute("INSERT INTO event_shares (event_id, chat_id, message_id, share_mode, chat_type) VALUES ('ev1','-200','2','-visible','group')")
         conn.execute("INSERT INTO event_users (event_id, chat_id, user_id, username, status, guests) VALUES ('ev1','-200','5','erin','going',1)")
         conn.commit()
@@ -1198,7 +1198,7 @@ class TestWaitlistGuestRenderingMatchesGoing:
                VALUES ('ev1','-100','1','Party','👍','❌',0,'[]','[]','{}','[]',?)""",
             (json.dumps(entries),),
         )
-        conn.execute("INSERT INTO sub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','child')")
+        conn.execute("INSERT INTO hub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','child')")
         conn.commit()
 
         bot = make_bot()
@@ -1245,7 +1245,7 @@ class TestMasterPostWaitlistBelowGoingFromSections:
                 json.dumps([{"chat_id": "-100", "chat_name": None, "username": "carol", "user_id": "3", "timestamp": "t1"}]),
             ),
         )
-        conn.execute("INSERT INTO sub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','child')")
+        conn.execute("INSERT INTO hub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','child')")
         conn.execute("INSERT INTO event_shares (event_id, chat_id, message_id, share_mode, chat_type) VALUES ('ev1','-200','2','-visible','group')")
         conn.execute("INSERT INTO event_users (event_id, chat_id, user_id, username, status, guests) VALUES ('ev1','-200','5','erin','going',0)")
         conn.commit()
@@ -1372,8 +1372,8 @@ class TestCrossChatWaitlistDuplicateBlocked:
                VALUES ('ev1','-100','1','Party','👍','❌',0,?,'[]','{}','[]',1)""",
             (json.dumps(["someoneelse (999)"]),),
         )
-        conn.execute("INSERT INTO sub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','childA')")
-        conn.execute("INSERT INTO sub_chats (chat_id, owner_chat_id, alias) VALUES ('-300','-100','childB')")
+        conn.execute("INSERT INTO hub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','childA')")
+        conn.execute("INSERT INTO hub_chats (chat_id, owner_chat_id, alias) VALUES ('-300','-100','childB')")
         conn.execute("INSERT INTO event_shares (event_id, chat_id, message_id, share_mode, chat_type) VALUES ('ev1','-200','2','-visible','group')")
         conn.execute("INSERT INTO event_shares (event_id, chat_id, message_id, share_mode, chat_type) VALUES ('ev1','-300','3','-visible','group')")
         conn.commit()
@@ -1400,7 +1400,7 @@ class TestCrossChatWaitlistDuplicateBlocked:
                VALUES ('ev1','-100','1','Party','👍','❌',0,'[]','[]','{}','[]',10,?)""",
             (json.dumps([{"chat_id": "-200", "chat_name": None, "username": "frank", "user_id": "7", "timestamp": "t"}]),),
         )
-        conn.execute("INSERT INTO sub_chats (chat_id, owner_chat_id, alias) VALUES ('-300','-100','childB')")
+        conn.execute("INSERT INTO hub_chats (chat_id, owner_chat_id, alias) VALUES ('-300','-100','childB')")
         conn.execute("INSERT INTO event_shares (event_id, chat_id, message_id, share_mode, chat_type) VALUES ('ev1','-300','3','-visible','group')")
         conn.execute("INSERT INTO event_users (event_id, chat_id, user_id, username, status, guests) VALUES ('ev1','-300','7','frank','going',0)")
         conn.commit()

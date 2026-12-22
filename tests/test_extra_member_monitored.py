@@ -21,10 +21,10 @@ def seed(db_path, *, shared=False, monitored=True, tracked=((CHILD, "Andr", "555
     if shared:
         conn.execute("INSERT INTO event_shares (event_id, chat_id, message_id, share_mode, chat_type) "
                      "VALUES ('ev1','-200','5','-visible','channel')")
-    conn.execute("INSERT INTO sub_chats (chat_id, owner_chat_id, chat_type, chat_name, is_monitored) "
+    conn.execute("INSERT INTO hub_chats (chat_id, owner_chat_id, chat_type, chat_name, is_monitored) "
                  "VALUES ('-200', ?, 'channel', 'News', ?)", (owner, 1 if monitored else 0))
     for chat, username, uid in tracked:
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id, first_name, last_name) VALUES (?, ?, ?, 'F', 'L')",
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id, first_name, last_name) VALUES (?, ?, ?, 'F', 'L')",
                      (chat, username, uid))
     if voted:
         conn.execute("INSERT INTO event_users (event_id, chat_id, user_id, username, status, guests) "

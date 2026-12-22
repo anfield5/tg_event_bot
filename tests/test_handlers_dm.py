@@ -22,7 +22,7 @@ class TestAliasCommands:
     def _insert_alias(self, db_path, alias, chat_id="-200"):
         conn = sqlite3.connect(db_path)
         conn.execute(
-            "INSERT INTO sub_chats (chat_id, alias) VALUES (?, ?)", (chat_id, alias)
+            "INSERT INTO hub_chats (chat_id, alias) VALUES (?, ?)", (chat_id, alias)
         )
         conn.commit()
         conn.close()
@@ -39,7 +39,7 @@ class TestAliasCommands:
 
         conn   = sqlite3.connect(db_path)
         cursor = conn.cursor()
-        cursor.execute("SELECT * FROM sub_chats WHERE alias = 'myalias'")
+        cursor.execute("SELECT * FROM hub_chats WHERE alias = 'myalias'")
         assert cursor.fetchone() is None
         conn.close()
 
@@ -87,7 +87,7 @@ class TestHubResolver:
         this feature existed - no DM/admin-lookup logic runs at all."""
         insert_premium(db_path, chat_id="-100123")
         conn = sqlite3.connect(db_path)
-        conn.execute("INSERT INTO sub_chats (chat_id, alias, owner_chat_id) VALUES ('-999','downtown','-100123')")
+        conn.execute("INSERT INTO hub_chats (chat_id, alias, owner_chat_id) VALUES ('-999','downtown','-100123')")
         conn.commit()
         conn.close()
 
@@ -128,7 +128,7 @@ class TestHubResolver:
         insert_premium(db_path, chat_id="-100111")
         conn = sqlite3.connect(db_path)
         conn.execute("UPDATE all_groups SET chat_name='Football' WHERE chat_id='-100111'")
-        conn.execute("INSERT INTO sub_chats (chat_id, alias, owner_chat_id) VALUES ('-999','downtown','-100111')")
+        conn.execute("INSERT INTO hub_chats (chat_id, alias, owner_chat_id) VALUES ('-999','downtown','-100111')")
         conn.commit()
         conn.close()
 
@@ -180,8 +180,8 @@ class TestHubResolver:
         conn = sqlite3.connect(db_path)
         conn.execute("UPDATE all_groups SET chat_name='Football' WHERE chat_id='-100111'")
         conn.execute("UPDATE all_groups SET chat_name='Basketball' WHERE chat_id='-100222'")
-        conn.execute("INSERT INTO sub_chats (chat_id, alias, owner_chat_id) VALUES ('-999','footballalias','-100111')")
-        conn.execute("INSERT INTO sub_chats (chat_id, alias, owner_chat_id) VALUES ('-888','hoopsalias','-100222')")
+        conn.execute("INSERT INTO hub_chats (chat_id, alias, owner_chat_id) VALUES ('-999','footballalias','-100111')")
+        conn.execute("INSERT INTO hub_chats (chat_id, alias, owner_chat_id) VALUES ('-888','hoopsalias','-100222')")
         conn.commit()
         conn.close()
 
@@ -305,13 +305,13 @@ class TestStartCommand:
     async def test_finds_groups_only_known_via_main_group_users(self, db_path):
         """
         Regression test: a group the bot was added to BEFORE all_groups
-        existed has no row there at all - only in main_group_users (which
+        existed has no row there at all - only in hub_users (which
         has existed since v2.0). /start (and resolve_hub_chat_id) must
         still find it via that fallback, not just all_groups.
         """
         conn = sqlite3.connect(db_path)
         conn.execute(
-            "INSERT INTO main_group_users (chat_id, username, user_id, status) VALUES ('-100999','alice','1','active')"
+            "INSERT INTO hub_users (chat_id, username, user_id, status) VALUES ('-100999','alice','1','active')"
         )
         conn.commit()
         conn.close()
@@ -432,7 +432,7 @@ class TestShareeventFromDM:
         insert_premium(db_path, chat_id="-100111")
         conn = sqlite3.connect(db_path)
         conn.execute(
-            "INSERT INTO sub_chats (chat_id, alias, owner_chat_id, chat_type) VALUES ('-200','downtown','-100111','group')"
+            "INSERT INTO hub_chats (chat_id, alias, owner_chat_id, chat_type) VALUES ('-200','downtown','-100111','group')"
         )
         conn.commit()
         conn.close()
@@ -655,7 +655,7 @@ class TestAliasMessageConsistencyFixes:
     async def test_duplicate_alias_message_has_warning_icon(self, db_path):
         insert_premium(db_path, chat_id="-100")
         conn = sqlite3.connect(db_path)
-        conn.execute("INSERT INTO sub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','existingalias')")
+        conn.execute("INSERT INTO hub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','existingalias')")
         conn.commit()
 
         bot = make_bot()
@@ -737,7 +737,7 @@ class TestSilentPermissionDenialNowGivesFeedback:
                event_status, going_data, notgoing_data, counters_data, kicked_data)
                VALUES ('ev1','-100','1','Party','👍','❌',0,'[]','[]','{}','[]')"""
         )
-        conn.execute("INSERT INTO sub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','child')")
+        conn.execute("INSERT INTO hub_chats (chat_id, owner_chat_id, alias) VALUES ('-200','-100','child')")
         conn.execute("INSERT INTO event_shares (event_id, chat_id, message_id, share_mode, chat_type) VALUES ('ev1','-200','2','-visible','group')")
         conn.commit()
 
@@ -786,7 +786,7 @@ class TestAddmonitorStoresResolvedChatId:
         await monitors.addmonitor(upd, ctx)
 
         conn = sqlite3.connect(db_path)
-        row = conn.execute("SELECT chat_id FROM sub_chats WHERE owner_chat_id='-100'").fetchone()
+        row = conn.execute("SELECT chat_id FROM hub_chats WHERE owner_chat_id='-100'").fetchone()
         assert row == ("-1009876543210",)
         int(row[0])  # must not raise - confirms refreshusersall's int() call would succeed
 
@@ -804,5 +804,5 @@ class TestAddmonitorStoresResolvedChatId:
         await monitors.addmonitor(upd, ctx)
 
         conn = sqlite3.connect(db_path)
-        row = conn.execute("SELECT chat_id FROM sub_chats WHERE owner_chat_id='-100'").fetchone()
+        row = conn.execute("SELECT chat_id FROM hub_chats WHERE owner_chat_id='-100'").fetchone()
         assert row == ("-200",)

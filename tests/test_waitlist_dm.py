@@ -24,7 +24,7 @@ def seed(db_path, waitlist=True):
         "INSERT INTO events (event_id, chat_id, message_id, name, going_icon, notgoing_icon, event_status, waitlist_data) VALUES ('ev1', ?, '1', 'Party', '👍', '❌', 0, ?)",
         (HUB, json.dumps(entries)),
     )
-    conn.execute("INSERT INTO sub_chats (chat_id, owner_chat_id, alias) VALUES ('-200', ?, 'childgroup')", (HUB,))
+    conn.execute("INSERT INTO hub_chats (chat_id, owner_chat_id, alias) VALUES ('-200', ?, 'childgroup')", (HUB,))
     conn.commit()
     conn.close()
 

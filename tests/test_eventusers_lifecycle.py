@@ -93,8 +93,8 @@ class World:
         insert_event_user(db_path, "ev1", CHILD, "2", "bob", "going")
         conn = sqlite3.connect(db_path)
         conn.execute("INSERT INTO event_shares (event_id, chat_id, message_id, share_mode, chat_type) VALUES ('ev1', ?, '5', '-visible', 'channel')", (CHILD,))
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id) VALUES (?, 'carol', '3')", (CHILD,))
-        conn.execute("INSERT INTO main_group_users (chat_id, username, user_id) VALUES (?, 'dave', '4')", (HUB,))
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id) VALUES (?, 'carol', '3')", (CHILD,))
+        conn.execute("INSERT INTO hub_users (chat_id, username, user_id) VALUES (?, 'dave', '4')", (HUB,))
         conn.commit()
         conn.close()
 

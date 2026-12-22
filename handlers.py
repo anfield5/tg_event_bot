@@ -1015,7 +1015,7 @@ async def notify(update: Update, context: ContextTypes.DEFAULT_TYPE, override_ch
         decided_users = {r[0] for r in cursor.fetchall()}
 
         cursor.execute(
-            "SELECT username, user_id FROM main_group_users WHERE chat_id = ? AND status = 'active'", (chat_id,)
+            "SELECT username, user_id FROM hub_users WHERE chat_id = ? AND status = 'active'", (chat_id,)
         )
         all_active = cursor.fetchall()
 
@@ -1203,7 +1203,7 @@ async def shareevent(update: Update, context: ContextTypes.DEFAULT_TYPE, overrid
                 return
 
         cursor.execute(
-            "SELECT chat_id FROM sub_chats WHERE alias = ? AND (owner_chat_id = ? OR owner_chat_id IS NULL)",
+            "SELECT chat_id FROM hub_chats WHERE alias = ? AND (owner_chat_id = ? OR owner_chat_id IS NULL)",
             (target_input.lower(), str(main_hub_chat_id)),
         )
         alias_row        = cursor.fetchone()
@@ -1395,7 +1395,7 @@ async def track_everyone_message(update: Update, context: ContextTypes.DEFAULT_T
     with get_connection() as conn:
         cursor = conn.cursor()
         cursor.execute(
-            "SELECT username FROM main_group_users WHERE chat_id = ? AND status = 'active'", (chat_id,)
+            "SELECT username FROM hub_users WHERE chat_id = ? AND status = 'active'", (chat_id,)
         )
         rows = cursor.fetchall()
 
@@ -1415,7 +1415,7 @@ async def track_everyone_message(update: Update, context: ContextTypes.DEFAULT_T
 
 def _find_tracked_person(cursor, candidate_chat_ids, typed):
     """
-    Looks a typed username (or numeric user id) up in main_group_users, chat by chat in the order given - the
+    Looks a typed username (or numeric user id) up in hub_users, chat by chat in the order given - the
     first chat that knows the person wins. Per chat: the exact username first (the common case), then a
     forgiving pass: case-insensitive - done in Python, because SQLite's LOWER() ignores non-ASCII letters, so a
     Cyrillic name would never match - and by numeric user id.
@@ -1425,12 +1425,12 @@ def _find_tracked_person(cursor, candidate_chat_ids, typed):
     typed_is_id = typed.isascii() and typed.lstrip("-").isdigit()
     for cid in candidate_chat_ids:
         cursor.execute(
-            "SELECT user_id, username FROM main_group_users WHERE chat_id = ? AND username = ?", (cid, typed),
+            "SELECT user_id, username FROM hub_users WHERE chat_id = ? AND username = ?", (cid, typed),
         )
         row = cursor.fetchone()
         if row and row[0]:
             return cid, row[0], row[1]
-        cursor.execute("SELECT user_id, username FROM main_group_users WHERE chat_id = ?", (cid,))
+        cursor.execute("SELECT user_id, username FROM hub_users WHERE chat_id = ?", (cid,))
         for uid, uname in cursor.fetchall():
             if uid and ((uname and uname.casefold() == typed_cf) or (typed_is_id and str(uid) == typed)):
                 return cid, uid, uname or typed
@@ -1477,7 +1477,7 @@ async def handle_extra_player_input(update: Update, context: ContextTypes.DEFAUL
                 cursor.execute("SELECT chat_id FROM event_shares WHERE event_id = ?", (event_id,))
                 shared_chat_ids = [str(r[0]) for r in cursor.fetchall()]
                 cursor.execute(
-                    "SELECT chat_id FROM sub_chats WHERE owner_chat_id = ? AND is_monitored = 1", (str(hub_chat_id),),
+                    "SELECT chat_id FROM hub_chats WHERE owner_chat_id = ? AND is_monitored = 1", (str(hub_chat_id),),
                 )
                 monitored_chat_ids = [str(r[0]) for r in cursor.fetchall()]
                 candidate_chat_ids = list(dict.fromkeys([str(hub_chat_id)] + shared_chat_ids + monitored_chat_ids))
@@ -1591,7 +1591,7 @@ async def waitlist_command(update: Update, context: ContextTypes.DEFAULT_TYPE, o
     else:
         with get_connection() as conn:
             sub_row = conn.execute(
-                "SELECT owner_chat_id FROM sub_chats WHERE chat_id = ?", (calling_chat_id,),
+                "SELECT owner_chat_id FROM hub_chats WHERE chat_id = ?", (calling_chat_id,),
             ).fetchone()
         is_child_caller = sub_row is not None and sub_row[0] is not None
         hub_chat_id = sub_row[0] if is_child_caller else calling_chat_id

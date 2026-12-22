@@ -4,6 +4,9 @@ from contextlib import contextmanager
 
 DB_PATH = "database.db"
 
+# PRAGMA user_version of the file: 0/1 = created before 4.15, 2 = table renames of 4.15 applied.
+SCHEMA_VERSION = 2
+
 
 @contextmanager
 def get_connection(db_path: str = None):
@@ -48,6 +51,7 @@ def init_db(db_path: str = DB_PATH):
     _create_schema(cursor)
     _migrate_schema(cursor)
     _create_indexes(cursor)
+    cursor.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     conn.commit()
     conn.close()
 
@@ -132,7 +136,7 @@ def migrate_event_to_event_users(cursor, event_id: str, main_chat_id: str, going
         if c_username in migrated_usernames or c_count <= 0:
             continue
         cursor.execute(
-            "SELECT user_id FROM main_group_users WHERE chat_id = ? AND username = ?",
+            "SELECT user_id FROM hub_users WHERE chat_id = ? AND username = ?",
             (main_chat_id, c_username),
         )
         mg_row = cursor.fetchone()
@@ -180,7 +184,7 @@ def track_user(chat_id: str, username: str, status: str = "active",
         # Not a real, resolvable Telegram id - same numeric check
         # _mention_link() uses for clickability. Silently rejecting
         # here (rather than storing it anyway) prevents ever
-        # persisting a row that main_group_users' whole purpose
+        # persisting a row that hub_users' whole purpose
         # (resolving a clickable mention) can't actually use.
         return
     if str(user_id) == str(GROUP_ANONYMOUS_BOT_ID):
@@ -190,13 +194,13 @@ def track_user(chat_id: str, username: str, status: str = "active",
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
     cursor.execute("""
-        INSERT INTO main_group_users (chat_id, username, user_id, status, first_name, last_name)
+        INSERT INTO hub_users (chat_id, username, user_id, status, first_name, last_name)
         VALUES (?, ?, ?, ?, ?, ?)
         ON CONFLICT(chat_id, user_id) DO UPDATE
             SET username = excluded.username,
                 status = excluded.status,
-                first_name = COALESCE(excluded.first_name, main_group_users.first_name),
-                last_name = COALESCE(excluded.last_name, main_group_users.last_name)
+                first_name = COALESCE(excluded.first_name, hub_users.first_name),
+                last_name = COALESCE(excluded.last_name, hub_users.last_name)
     """, (str(chat_id), username, str(user_id), status, first_name, last_name))
     conn.commit()
     conn.close()
@@ -217,7 +221,7 @@ def get_display_name(chat_id: str, user_id: str, fallback: str, db_path: str = N
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
     cursor.execute(
-        "SELECT first_name, last_name FROM main_group_users WHERE chat_id = ? AND user_id = ? "
+        "SELECT first_name, last_name FROM hub_users WHERE chat_id = ? AND user_id = ? "
         "AND first_name IS NOT NULL LIMIT 1",
         (str(chat_id), str(user_id)),
     )
