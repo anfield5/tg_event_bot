@@ -7,27 +7,32 @@ from utils import escape_markdown
 # name -> (usage line, who may use it / tier, description)
 COMMAND_DETAILS = {
     "joinform": (
-        "/joinform [lang|list|add|edit|remove|reorder|preview|retranslate|answers]",
+        "/joinform [@form] [forms|new|drop|lang|list|add|edit|remove|reorder|preview|retranslate|answers]",
         "group admins; PRO feature join_form",
-        "The group's join form: up to 4 questions a person answers with the bot BEFORE joining.\n\n"
-        "/joinform lang uk|en|es - the language you write the questions in (set it first)\n"
+        "The group's join forms: up to 5 named forms (the first is called default), up to 4 questions each, answered with the bot BEFORE joining.\n\n"
+        "/joinform forms - the group's forms; /joinform new <name>, /joinform drop <name>\n"
+        "/joinform @name <subcommand> - works on that form (not needed while the group has one form)\n"
+        "/joinform lang uk|en|es - the language you write the questions in (set it first, per form)\n"
         "/joinform add \"Question\" - a free-text question\n"
         "/joinform add \"Question\" yes;no;maybe - answered with buttons (2-8 choices separated by ;)\n"
         "/joinform edit <n> \"New text\", /joinform remove <n>, /joinform reorder <n> <m>\n"
         "/joinform list - the form as stored; /joinform preview [uk|en|es] - what a person sees, translated\n"
         "/joinform retranslate - make the translations again\n"
-        "/joinform answers [n] - the latest n (default 5, at most 15) filled-in forms\n\n"
+        "/joinform answers [n] - the latest n (default 5, at most 15) filled-in forms (of one form with @name)\n\n"
         "The person picks Ukrainian, English or Spanish and reads the questions translated in a friendly way (Gemini, see "
         "/geminimodel); answers are stored in the language the questions were written in. Without GEMINI_API_KEY the "
         "questions are shown as written."
     ),
     "joinlink": (
-        "/joinlink main|alias|chat id   |   /joinlink list   |   /joinlink revoke <token>",
+        "/joinlink main|alias|chat id [-form name]   |   /joinlink -open [-form name] [-max N]   |   /joinlink list   |   /joinlink revoke <token>",
         "group admins; PRO feature join_form",
-        "A one-time link t.me/<bot>?start=jf_<token> to the join form. Whoever opens it first answers the questions in a DM "
-        "and then gets a one-time invitation (valid 72 hours) to the chat you named. /joinlink list shows the latest links "
-        "and their state; /joinlink revoke cancels a link nobody has used yet. A failed invitation keeps the answers, tells "
-        "the admin and is retried when the link is opened again."
+        "Two kinds of link t.me/<bot>?start=jf_<token>.\n\n"
+        "ONE-TIME (/joinlink child): whoever opens it first answers the questions in a DM and then gets a one-time invitation "
+        "(valid 72 hours) to the chat you named. A failed invitation keeps the answers, tells the admin and is retried when the link is opened again.\n\n"
+        "SHARED (/joinlink -open): post it anywhere; everybody fills the form in once each and is thanked - nobody is invited. "
+        "Somebody who has already filled that form in is told so. -max N closes it after N people.\n\n"
+        "-form name picks the form (default otherwise). /joinlink list shows the latest links and their state; "
+        "/joinlink revoke closes a link for new people."
     ),
     "hideability": (
         "/hideability [on|off]   |   /hideability -g|-ng|-w|-sg|-sng|-sw show|hide",

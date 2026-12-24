@@ -490,8 +490,8 @@ async def help_callback_handler(update: Update, context: ContextTypes.DEFAULT_TY
                 if feature_available(hub_chat_id_for_limits, update.effective_user.id, "who") else ""
             )
             + (
-                "/joinform \\[lang\\|list\\|add\\|edit\\|remove\\|reorder\\|preview\\|retranslate\\|answers\\] \\- The join form: up to 4 questions a person answers before joining \\(uk/en/es, translated\\)\\. More: /help joinform\n"
-                "/joinlink main\\|alias\\|chat id \\- A one\\-time link to the form and then an invitation to that chat\\. More: /help joinlink\n"
+                "/joinform \\[@form\\] \\[forms\\|new\\|drop\\|lang\\|list\\|add\\|edit\\|remove\\|reorder\\|preview\\|retranslate\\|answers\\] \\- Join forms: up to 5 per group, up to 4 questions each \\(uk/en/es, translated\\)\\. More: /help joinform\n"
+                "/joinlink main\\|alias\\|chat id \\| \\-open \\- A one\\-time link with an invitation, or a shared link for everybody\\. More: /help joinlink\n"
                 if feature_available(hub_chat_id_for_limits, update.effective_user.id, "join_form") else ""
             )
             + "/events \\[open\\] \\- Latest events with status, date and event ID \\(admins\\)\n"

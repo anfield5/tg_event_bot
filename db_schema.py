@@ -939,7 +939,18 @@ def _migrate_schema(cursor):
             position    INTEGER NOT NULL,
             question    TEXT NOT NULL,
             choices     TEXT,           -- JSON list of the buttons, NULL = a free-text answer
-            translations TEXT           -- JSON {"uk": {"q": ..., "choices": [...]}, ...}: cached machine translations of this question
+            translations TEXT,          -- JSON {"uk": {"q": ..., "choices": [...]}, ...}: cached machine translations of this question
+            form_id     INTEGER         -- join_forms.id: the form this question belongs to
+        )
+    """)
+    # A hub can have several named forms ("default" is the one every hub starts with).
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS join_forms (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            hub_chat_id TEXT NOT NULL,
+            name        TEXT NOT NULL,
+            created_at  TEXT,
+            UNIQUE (hub_chat_id, name)
         )
     """)
     cursor.execute("""
@@ -952,7 +963,11 @@ def _migrate_schema(cursor):
             status         TEXT NOT NULL DEFAULT 'new',   -- new | filling | answered | done | revoked
             user_id        TEXT,            -- the one person this link belongs to (set by the first one who opens it)
             answered_at    TEXT,
-            lang           TEXT             -- the language the person picked (uk / en / es); NULL until they choose
+            lang           TEXT,            -- the language the person picked (uk / en / es); NULL until they choose
+            form_id        INTEGER,         -- join_forms.id: the form this link opens
+            kind           TEXT NOT NULL DEFAULT 'single',   -- single (one person, then an invitation) | shared (anyone, no invitation) | session (one person's pass through a shared link)
+            parent_token   TEXT,            -- for a session: the shared link it came from
+            max_uses       INTEGER          -- for a shared link: how many people may pass through it (NULL = no limit)
         )
     """)
     cursor.execute("""
@@ -1004,6 +1019,24 @@ def _migrate_schema(cursor):
     existing = [r[1] for r in cursor.execute("PRAGMA table_info(actions_outbox)").fetchall()]
     if existing and "last_error" not in existing:
         cursor.execute("ALTER TABLE actions_outbox ADD COLUMN last_error TEXT")
+
+    # 0a19. Several forms per hub, and two kinds of link. Columns first, then every existing question and link is attached
+    # to the hub's "default" form (its language, kept in bot_settings under joinform.lang, stays where it is).
+    for table, column, ddl in (
+            ("join_form_questions", "form_id", "INTEGER"),
+            ("join_form_links", "form_id", "INTEGER"),
+            ("join_form_links", "kind", "TEXT NOT NULL DEFAULT 'single'"),
+            ("join_form_links", "parent_token", "TEXT"),
+            ("join_form_links", "max_uses", "INTEGER")):
+        existing = [r[1] for r in cursor.execute(f"PRAGMA table_info({table})").fetchall()]
+        if existing and column not in existing:
+            cursor.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+    for table in ("join_form_questions", "join_form_links"):
+        hubs = [r[0] for r in cursor.execute(f"SELECT DISTINCT hub_chat_id FROM {table} WHERE form_id IS NULL").fetchall()]
+        for hub in hubs:
+            cursor.execute("INSERT OR IGNORE INTO join_forms (hub_chat_id, name, created_at) VALUES (?, 'default', ?)", (hub, _now()))
+            form_id = cursor.execute("SELECT id FROM join_forms WHERE hub_chat_id = ? AND name = 'default'", (hub,)).fetchone()[0]
+            cursor.execute(f"UPDATE {table} SET form_id = ? WHERE hub_chat_id = ? AND form_id IS NULL", (form_id, hub))
 
     # 0a15. bot_lock (a table of one row) became the global setting `bot.locked` in bot_settings.
     cursor.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'bot_lock'")

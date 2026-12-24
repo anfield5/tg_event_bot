@@ -1,6 +1,6 @@
 # Minimal full-coverage tour
 
-> **111 actions** (67 commands, 30 button clicks, 11 manual operations, 3 sheet checks) - about **60 min** for someone who knows the bot and has all four accounts open, about 100 min the first time.
+> **112 actions** (68 commands, 30 button clicks, 11 manual operations, 3 sheet checks) - about **60 min** for someone who knows the bot and has all four accounts open, about 100 min the first time.
 
 One continuous scenario that touches **every command (all 35), every kind of event button, every role, the FREE / PRO / OWNER difference, Google Sheets, `/lockbot`, a restart and the orphan self-healing** - the smallest run that makes a broken area visible. It is breadth first and follows the happy path: it tells you *something is broken in area X*, not that every edge is right. For edges use the 46-case plan in `docs/manual_testing.md` (section "What it does not cover" says which cases to add).
 
@@ -197,6 +197,7 @@ Run in the container, one hub at a time. None of them is run with `--apply` here
 | 109 | O | DM | `/settings` | Every stored setting with the group's name: `joinform.lang`, `gemini.model` if one was chosen; A and a group chat get no answer / "only works in a DM" | |
 | 110 | A | Hub | `/help joinform` | A longer plain-text description of the command, not the short line | |
 | 111 | A | Hub | `/forgetuser <M1 user_id>`, then tap **Yes** | A confirmation with counts first; after **Yes** M1's rows are gone (`/listusers` no longer shows M1, the join form answers of M1 are gone); the sheets are untouched | |
+| 112 | A | Hub | `/joinform new kids`, `/joinform @kids lang en`, `/joinform @kids add "Age?"`, `/joinform forms`, then `/joinlink -open -form kids -max 1`; M1 opens the link and answers; M2 opens it | `forms` lists default and kids; M1 is thanked ("your answers are saved") with NO invitation; M2 is told the link is used up; a second open by M1 would say "You have already filled in this form" | |
 
 ## What the tour proves
 

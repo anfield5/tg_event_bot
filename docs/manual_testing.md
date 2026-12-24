@@ -1,6 +1,6 @@
 # Manual Testing Guide
 
-> Written for **4.9.x**. **54 cases in total - 12 of them are smoke** (marked 🔥).
+> Written for **4.9.x**. **55 cases in total - 12 of them are smoke** (marked 🔥).
 > A full pass is ~3.5-4 hours for one tester; the smoke subset is ~20 minutes.
 
 This is the **prioritised test plan**: which cases to run, in what order, and how. It is risk-based - cases exist where this bot has actually broken before, or where the automated suite structurally cannot look (real Telegram, real Google Sheets, several people at once, a real deploy).
@@ -9,7 +9,7 @@ This is the **prioritised test plan**: which cases to run, in what order, and ho
 
 | Document | What it is |
 |---|---|
-| **this file** | the plan: 54 cases, selection rules, exploratory charters |
+| **this file** | the plan: 55 cases, selection rules, exploratory charters |
 | `docs/specs/*.md` | exact Given/When/Then per command/flag (`wl_waitlist.md` W1-W13, `clc_clickability.md` C1-C9, `newevent_editevent.md`, `shareevent.md` S1-S15, `ngl_notgoinglist.md`). Cases below point at them - run those scenarios, **tick the result there** |
 | `docs/specs/MANUAL_TESTING.md` | per-topic checklists + the **Regression Watch List** (why each check exists) |
 | `pytest tests/` (1000+ tests) | all logic. Do not re-test it by hand - see section 6 |
@@ -59,10 +59,10 @@ Smoke needs only Hub-PRO, Child, O, A, M1, M2. Use a **staging** bot token, shee
 | `db.py` migrations, startup, deploy | J3, J4, J1 |
 | `main.py` chat-member handling | J2 |
 | `hub_resolver.py` (DM) | G4 |
-| `joinform.py`, `joinform_i18n.py`, `translator.py`, `geminimodel.py` | G5, G6 |
+| `joinform.py`, `joinform_i18n.py`, `translator.py`, `geminimodel.py` | G5, G6, G8 |
 | `/deleteevent`, `/newevent` | H*, A7 |
 
-## 3. The 54 cases
+## 3. The 55 cases
 
 ### A. Event lifecycle (9)
 
@@ -127,6 +127,7 @@ Smoke needs only Hub-PRO, Child, O, A, M1, M2. Use a **staging** bot token, shee
 - [ ] **G5** **Join form (`/joinform`, `/joinlink`; languages uk / en / es).** *Given* Hub-PRO with Child (the bot an admin there with "Invite users"), M1 not in Child. *When* A runs `/joinform lang en` (the first question is refused before this), `/joinform add "Name?"`, `/joinform add "Sport?" football;tennis;none`, `/joinform preview`, `/joinlink child`; M1 opens the link, answers both questions (the second with a button); M2 opens the same link; M1 opens it again; A runs `/joinlink list`; then M1 opens a fresh link, picks **Español** and answers (with Gemini switched off - no key, or a bad key - the questions are shown in the original English instead); then Hub-FREE's admin and a non-admin send `/joinform`. *Then* A sees the numbered form and a `t.me/<bot>?start=jf_...` link; M1 is asked one question at a time, then gets an invitation to Child and joins with it (the invitation works once); M2 is told the link has been taken; M1 is told it was used already; `list` shows it as `done` with M1's id; the `JoinForm` tab (Hub with a sheet) has one row with M1's answers under the question texts; the FREE hub is offered the PRO upgrade and the non-admin gets "Only admins". With Gemini working, the second link shows questions and buttons in Spanish in a friendly tone, the bot's own sentences are Spanish too, and the sheet row still holds the **English** question texts and the original choice (`tennis`, not `tenis`).
 - [ ] **G6** **`/geminimodel`.** *Given* `GEMINI_API_KEY` set. *When* O sends `/geminimodel` in DM; taps a different model; sends `/geminimodel gemini-nonexistent`; taps **Keep ...**; A sends `/geminimodel`; O sends it in a group. *Then* O sees the current model, who chose it and when, and the models on offer as buttons - only the newest stable Flash / Flash-Lite models (no Pro, no preview / experimental, no embedding / TTS / image / live); tapping a model reports "now translates with ..." and the next join-form translation uses it; a typed `...-preview` name is refused and the nonexistent name is **not saved** ("did not work ... Kept ..."); **Keep** changes nothing; A gets silence; the group answer says it only works in a DM. Without the key the command says it is NOT set and offers no buttons.
 - [ ] **G7** **`/events`, `/forgetuser`, `/joinform answers`, `/help <command>`.** *Given* Hub-PRO with open and closed events and a person (M1) who voted and filled the join form. *When* A runs `/events` and `/events open`; `/joinform answers 3`; `/help joinform`; then `/forgetuser <M1 id>` and taps **No**, then repeats it and taps **Yes**. M2 (not an admin) tries `/events` and `/forgetuser`. *Then* the lists show status, date and event id; the answers are plain text; the detail text is longer than the short line; **No** changes nothing; **Yes** erases M1's rows for the Hub's events, the join-form answers and the tracked-user rows (Sheets untouched); M2 is refused.
+- [ ] **G8** **Several join forms and the shared link.** *Given* Hub-PRO with Child, M1 and M2 not in Child. *When* A runs `/joinform new kids`, `/joinform @kids lang en`, `/joinform @kids add "Age?"`, `/joinform forms`, `/joinlink -open -form kids -max 2`, `/joinlink child -form kids`; M1 opens the shared link, answers; M1 opens it again; M2 opens it and answers; M3 opens it; A runs `/joinlink list`, `/joinform @kids answers`, `/joinform drop kids`. *Then* `forms` lists `default` and `kids`; the shared link says nobody is invited; M1's answers end with "your answers are saved" and NO invitation; M1's second open says "You have already filled in this form. Thank you! ✅"; M2 fills it in; M3 (a third person, max 2) is told the link is used up; `list` shows the shared link as "2 filled in of 2" and does not list the people's sessions; `answers` shows only the kids form; with a bound sheet the rows land in a `JoinForm_kids` tab with an empty JOINED_TO; the one-time link (`-form kids`) still ends with an invitation; `drop` revokes unused links and refuses nothing else.
 
 ### H. `/deleteevent`, orphaned events and reopen (4)
 

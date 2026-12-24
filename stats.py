@@ -356,7 +356,7 @@ def _compute_owner_stats(now=None) -> dict:
         attendance = _event_attendance(cursor, [e[0] for e in events if e[2] == 2])
         outbox_waiting = cursor.execute("SELECT COUNT(*) FROM actions_outbox").fetchone()[0]
         form_links, form_done = cursor.execute(
-            "SELECT COUNT(*), COALESCE(SUM(status IN ('answered', 'done')), 0) FROM join_form_links").fetchone()
+            "SELECT COALESCE(SUM(kind != 'session'), 0), COALESCE(SUM(status IN ('answered', 'done')), 0) FROM join_form_links").fetchone()
 
     subs = _owner_subscription_stats(groups, now)
     stats = {

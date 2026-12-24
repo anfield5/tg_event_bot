@@ -42,6 +42,9 @@ from utils import is_real_admin, now2ddmmyy
 
 FEATURE = "join_form"
 MAX_QUESTIONS = 4
+MAX_FORMS = 5
+DEFAULT_FORM = "default"
+FORM_NAME_RE = re.compile(r"^[A-Za-z0-9_]{1,20}$")
 MAX_QUESTION_LEN = 200
 MAX_CHOICES = 8
 MAX_CHOICE_LEN = 40
@@ -59,53 +62,133 @@ _translation_failed_until: dict = {}
 LANGUAGE_PROMPT = "🌐 Choose your language / Оберіть мову / Elige tu idioma"
 
 FORM_USAGE = (
-    "/joinform lang uk|en|es                      - the language you write the questions in (set it first)\n"
-    "/joinform list\n"
-    "/joinform add \"Question\"                      - a question with a free-text answer\n"
-    "/joinform add \"Question\" yes;no;maybe         - a question answered with buttons (2-8 choices, separated by ;)\n"
-    "/joinform edit <n> \"New text\"                 - change the text of question n\n"
-    "/joinform remove <n>\n"
-    "/joinform reorder <n> <m>                     - swap questions n and m\n"
-    "/joinform preview [uk|en|es]                 - the form as a person sees it (in that language, translated)\n"
-    "/joinform retranslate                         - make the translations again\n"
-    "/joinform answers [n]                         - the latest n (default 5) filled-in forms"
+    "A group can have several forms: put @name right after /joinform (not needed while there is one).\n"
+    "/joinform forms                               - the forms of this group\n"
+    "/joinform new <name>   |   /joinform drop <name>\n"
+    "/joinform [@form] lang uk|en|es               - the language you write the questions in (set it first)\n"
+    "/joinform [@form] list\n"
+    "/joinform [@form] add \"Question\"             - a question with a free-text answer\n"
+    "/joinform [@form] add \"Question\" yes;no;maybe  - a question answered with buttons (2-8 choices, separated by ;)\n"
+    "/joinform [@form] edit <n> \"New text\"        - change the text of question n\n"
+    "/joinform [@form] remove <n>\n"
+    "/joinform [@form] reorder <n> <m>             - swap questions n and m\n"
+    "/joinform [@form] preview [uk|en|es]          - the form as a person sees it (in that language, translated)\n"
+    "/joinform [@form] retranslate                 - make the translations again\n"
+    "/joinform [@form] answers [n]                 - the latest n (default 5) filled-in forms"
 )
 LINK_USAGE = (
-    "/joinlink <main | alias | chat id>   - a one-time link to the form; after it the person gets an invitation to that chat\n"
-    "/joinlink list                       - the latest links and their state\n"
-    "/joinlink revoke <token>             - make an unused link stop working"
+    "/joinlink <main | alias | chat id> [-form name]  - a ONE-TIME link for one person; after the form they get an invitation to that chat\n"
+    "/joinlink -open [-form name] [-max N]            - a SHARED link for everybody (post it in a group): the form only, no invitation\n"
+    "/joinlink list                                   - the latest links and their state\n"
+    "/joinlink revoke <token>                         - make an unused (or shared) link stop working"
 )
 
 
 # ---------------------------------------------------------------------------
 # The form (database)
 # ---------------------------------------------------------------------------
-def get_questions(hub_chat_id) -> list:
-    """[{id, position, question, choices (list or None)}], in order."""
+# --- the hub's forms -------------------------------------------------------------------------------------------------
+def list_forms(hub_chat_id) -> list:
+    """[(id, name)] - the hub's forms, oldest first."""
+    with get_connection() as conn:
+        return [(r[0], r[1]) for r in conn.execute(
+            "SELECT id, name FROM join_forms WHERE hub_chat_id = ? ORDER BY id", (str(hub_chat_id),)).fetchall()]
+
+
+def form_id_by_name(hub_chat_id, name: str):
+    wanted = (name or "").strip().lower()
+    return next((fid for fid, n in list_forms(hub_chat_id) if n.lower() == wanted), None)
+
+
+def form_name(form_id) -> str:
+    with get_connection() as conn:
+        r = conn.execute("SELECT name FROM join_forms WHERE id = ?", (form_id,)).fetchone()
+    return r[0] if r else DEFAULT_FORM
+
+
+def create_form(hub_chat_id, name: str) -> int:
+    with get_connection() as conn:
+        conn.execute("INSERT OR IGNORE INTO join_forms (hub_chat_id, name, created_at) VALUES (?, ?, ?)",
+                     (str(hub_chat_id), name, now2ddmmyy()))
+        conn.commit()
+    return form_id_by_name(hub_chat_id, name)
+
+
+def implicit_form_id(hub_chat_id):
+    """The form a command without @name means: the only one, or "default". None when the hub has no forms yet."""
+    forms = list_forms(hub_chat_id)
+    if len(forms) == 1:
+        return forms[0][0]
+    return next((fid for fid, n in forms if n == DEFAULT_FORM), None)
+
+
+def pick_form(hub_chat_id, name=None, create: bool = False):
+    """-> (form_id, None) or (None, error text). `name` is what came after @ ; without it the hub's only (or default) form."""
+    if name:
+        fid = form_id_by_name(hub_chat_id, name)
+        if fid is None:
+            names = ", ".join(n for _i, n in list_forms(hub_chat_id)) or "none yet"
+            return None, f"No form '{name}' here (forms: {names}). Create it with /joinform new {name}"
+        return fid, None
+    fid = implicit_form_id(hub_chat_id)
+    if fid is not None:
+        return fid, None
+    forms = list_forms(hub_chat_id)
+    if forms:
+        return None, "This group has several forms - say which one: put @name right after the command, e.g. /joinform @" + forms[0][1] + " list. See /joinform forms."
+    return (create_form(hub_chat_id, DEFAULT_FORM), None) if create else (None, None)
+
+
+def get_questions(hub_chat_id, form_id=None) -> list:
+    """[{id, position, question, choices (list or None), form_id}], in order. `form_id` None = the hub's only / default form."""
+    form_id = form_id if form_id is not None else implicit_form_id(hub_chat_id)
+    if form_id is None:
+        return []
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT id, position, question, choices, translations FROM join_form_questions WHERE hub_chat_id = ? ORDER BY position, id",
-            (str(hub_chat_id),),
+            "SELECT id, position, question, choices, translations FROM join_form_questions WHERE form_id = ? ORDER BY position, id",
+            (form_id,),
         ).fetchall()
     return [{"id": r[0], "position": r[1], "question": r[2], "choices": json.loads(r[3]) if r[3] else None,
-             "translations": json.loads(r[4]) if r[4] else {}} for r in rows]
+             "translations": json.loads(r[4]) if r[4] else {}, "form_id": form_id} for r in rows]
 
 
-def stored_form_lang(hub_chat_id):
+def _lang_key(form_id) -> str:
+    """bot_settings key of a form's source language: the default form keeps the original key."""
+    name = form_name(form_id) if form_id is not None else DEFAULT_FORM
+    return LANG_KEY if name == DEFAULT_FORM else f"{LANG_KEY}:{name}"
+
+
+def stored_form_lang(hub_chat_id, form_id=None):
     """The language the admin set with /joinform lang, or None if they never did."""
-    value = get_setting(str(hub_chat_id), LANG_KEY)
+    form_id = form_id if form_id is not None else implicit_form_id(hub_chat_id)
+    value = get_setting(str(hub_chat_id), _lang_key(form_id))
     return value if value in LANGS else None
 
 
-def form_lang(hub_chat_id) -> str:
-    return stored_form_lang(hub_chat_id) or DEFAULT_LANG
+def form_lang(hub_chat_id, form_id=None) -> str:
+    return stored_form_lang(hub_chat_id, form_id) or DEFAULT_LANG
 
 
-def set_form_lang(hub_chat_id, lang: str, by_user_id=None) -> None:
+def set_form_lang(hub_chat_id, lang: str, by_user_id=None, form_id=None) -> None:
     """Sets the source language. The cached translations were made FROM the old language, so they are dropped."""
-    set_setting(str(hub_chat_id), LANG_KEY, lang, by_user_id)
+    if form_id is None:
+        form_id = implicit_form_id(hub_chat_id)
+    if form_id is None:
+        form_id = create_form(hub_chat_id, DEFAULT_FORM)
+    set_setting(str(hub_chat_id), _lang_key(form_id), lang, by_user_id)
     with get_connection() as conn:
-        conn.execute("UPDATE join_form_questions SET translations = NULL WHERE hub_chat_id = ?", (str(hub_chat_id),))
+        conn.execute("UPDATE join_form_questions SET translations = NULL WHERE form_id = ?", (form_id,))
+        conn.commit()
+
+
+def drop_form(hub_chat_id, form_id) -> None:
+    """Deletes a form with its questions; links that were not used yet stop working. Given answers stay (they carry the question text)."""
+    with get_connection() as conn:
+        conn.execute("DELETE FROM join_form_questions WHERE form_id = ?", (form_id,))
+        conn.execute("UPDATE join_form_links SET status = 'revoked' WHERE form_id = ? AND status IN ('new', 'open')", (form_id,))
+        conn.execute("DELETE FROM bot_settings WHERE scope = ? AND key = ?", (str(hub_chat_id), _lang_key(form_id)))
+        conn.execute("DELETE FROM join_forms WHERE id = ?", (form_id,))
         conn.commit()
 
 
@@ -119,7 +202,7 @@ def _store_translations(question_id: int, translations: dict) -> None:
 async def ensure_translations(hub_chat_id, q: dict, langs=None, force: bool = False) -> dict:
     """Makes sure question `q` has a cached translation into each language in `langs` (default: both others).
     -> {lang: True | the reason it could not be made}. Failures are remembered for a few minutes so a dead API is not hammered."""
-    source = form_lang(hub_chat_id)
+    source = form_lang(hub_chat_id, q.get("form_id"))
     have = {} if force else dict(q.get("translations") or {})
     status = {}
     for lang in (langs or [l for l in LANGS if l != source]):
@@ -151,7 +234,7 @@ async def ensure_translations(hub_chat_id, q: dict, langs=None, force: bool = Fa
 async def localized(link_or_hub, lang: str, q: dict):
     """(text, buttons) of question `q` as a person who reads `lang` sees it - the original text when no translation exists."""
     hub = link_or_hub["hub"] if isinstance(link_or_hub, dict) else str(link_or_hub)
-    if not lang or lang == form_lang(hub):
+    if not lang or lang == form_lang(hub, q.get("form_id")):
         return q["question"], q["choices"]
     if lang not in (q.get("translations") or {}):
         await ensure_translations(hub, q, langs=[lang])
@@ -165,38 +248,40 @@ async def localized(link_or_hub, lang: str, q: dict):
     return t["q"], None
 
 
-def _renumber(conn, hub_chat_id) -> None:
+def _renumber(conn, form_id) -> None:
     ids = [r[0] for r in conn.execute(
-        "SELECT id FROM join_form_questions WHERE hub_chat_id = ? ORDER BY position, id", (str(hub_chat_id),)).fetchall()]
+        "SELECT id FROM join_form_questions WHERE form_id = ? ORDER BY position, id", (form_id,)).fetchall()]
     for pos, qid in enumerate(ids, start=1):
         conn.execute("UPDATE join_form_questions SET position = ? WHERE id = ?", (pos, qid))
 
 
-def add_question(hub_chat_id, text: str, choices=None) -> int:
-    """-> the new question's id."""
+def add_question(hub_chat_id, text: str, choices=None, form_id=None) -> int:
+    """-> the new question's id. Without `form_id` it goes to the hub's only / default form (made if there is none)."""
+    if form_id is None:
+        form_id = implicit_form_id(hub_chat_id) or create_form(hub_chat_id, DEFAULT_FORM)
     with get_connection() as conn:
         cur = conn.execute(
-            "INSERT INTO join_form_questions (hub_chat_id, position, question, choices) VALUES (?, 999999, ?, ?)",
-            (str(hub_chat_id), text, json.dumps(choices, ensure_ascii=False) if choices else None),
+            "INSERT INTO join_form_questions (hub_chat_id, position, question, choices, form_id) VALUES (?, 999999, ?, ?, ?)",
+            (str(hub_chat_id), text, json.dumps(choices, ensure_ascii=False) if choices else None, form_id),
         )
-        _renumber(conn, hub_chat_id)
+        _renumber(conn, form_id)
         conn.commit()
         return cur.lastrowid
 
 
-def remove_question(hub_chat_id, n: int) -> bool:
-    questions = get_questions(hub_chat_id)
+def remove_question(hub_chat_id, n: int, form_id=None) -> bool:
+    questions = get_questions(hub_chat_id, form_id)
     if not 1 <= n <= len(questions):
         return False
     with get_connection() as conn:
         conn.execute("DELETE FROM join_form_questions WHERE id = ?", (questions[n - 1]["id"],))
-        _renumber(conn, hub_chat_id)
+        _renumber(conn, questions[0]["form_id"])
         conn.commit()
     return True
 
 
-def edit_question(hub_chat_id, n: int, text: str, choices=None) -> bool:
-    questions = get_questions(hub_chat_id)
+def edit_question(hub_chat_id, n: int, text: str, choices=None, form_id=None) -> bool:
+    questions = get_questions(hub_chat_id, form_id)
     if not 1 <= n <= len(questions):
         return False
     with get_connection() as conn:
@@ -208,8 +293,8 @@ def edit_question(hub_chat_id, n: int, text: str, choices=None) -> bool:
     return True
 
 
-def swap_questions(hub_chat_id, n: int, m: int) -> bool:
-    questions = get_questions(hub_chat_id)
+def swap_questions(hub_chat_id, n: int, m: int, form_id=None) -> bool:
+    questions = get_questions(hub_chat_id, form_id)
     if not (1 <= n <= len(questions) and 1 <= m <= len(questions)):
         return False
     a, b = questions[n - 1], questions[m - 1]
@@ -251,12 +336,14 @@ ANSWERS_MAX = 15
 _ANSWER_CUT = 200
 
 
-def recent_answers(hub: str, limit: int = ANSWERS_DEFAULT):
-    """[(user_id, answered_at, target_chat_id, [(question_text, answer), ...])] - the hub's latest filled-in forms."""
+def recent_answers(hub: str, limit: int = ANSWERS_DEFAULT, form_id=None):
+    """[(user_id, answered_at, target_chat_id, [(question_text, answer), ...])] - the hub's latest filled-in forms
+    (of one form when `form_id` is given). A shared link itself holds no answers - its sessions do."""
     with get_connection() as conn:
         links = conn.execute(
             "SELECT token, user_id, answered_at, target_chat_id FROM join_form_links "
-            "WHERE hub_chat_id = ? AND status IN ('answered', 'done') ORDER BY rowid DESC LIMIT ?", (hub, limit)).fetchall()
+            "WHERE hub_chat_id = ? AND status IN ('answered', 'done') AND (? IS NULL OR form_id = ?) "
+            "ORDER BY rowid DESC LIMIT ?", (hub, form_id, form_id, limit)).fetchall()
         result = []
         for token, user_id, answered_at, target in links:
             rows = conn.execute(
@@ -278,9 +365,9 @@ def build_answers_text(items) -> str:
     return text if len(text) <= 3900 else text[:3880] + "\n... (cut - ask for fewer)"
 
 
-def _describe(questions, lang_note: str = "") -> str:
+def _describe(questions, lang_note: str = "", at: str = "") -> str:
     if not questions:
-        return "The form has no questions yet. Add one with /joinform add \"Question\"."
+        return f"The form has no questions yet. Add one with /joinform {at}add \"Question\"."
     lines = []
     for i, q in enumerate(questions, start=1):
         lines.append(f"{i}. {q['question']}" + (f"\n   buttons: {' | '.join(q['choices'])}" if q["choices"] else "   (free text)"))
@@ -292,8 +379,8 @@ def _lang_label(lang: str) -> str:
     return f"{flag} {name}"
 
 
-def _lang_note(hub: str) -> str:
-    stored = stored_form_lang(hub)
+def _lang_note(hub: str, form_id=None) -> str:
+    stored = stored_form_lang(hub, form_id)
     if stored:
         return f"Written in: {_lang_label(stored)}"
     return f"Written in: {_lang_label(DEFAULT_LANG)} (not set yet - /joinform lang uk|en|es)"
@@ -319,12 +406,17 @@ def _translation_note(status: dict) -> str:
 def _link(token: str):
     with get_connection() as conn:
         r = conn.execute(
-            "SELECT token, hub_chat_id, target_chat_id, created_by, created_at, status, user_id, lang FROM join_form_links WHERE token = ?",
+            "SELECT token, hub_chat_id, target_chat_id, created_by, created_at, status, user_id, lang, form_id, kind, parent_token, max_uses "
+            "FROM join_form_links WHERE token = ?",
             (token,),
         ).fetchone()
     if not r:
         return None
-    return dict(zip(("token", "hub", "target", "created_by", "created_at", "status", "user_id", "lang"), r))
+    link = dict(zip(("token", "hub", "target", "created_by", "created_at", "status", "user_id", "lang", "form_id", "kind", "parent", "max_uses"), r))
+    if link["form_id"] is None:                      # a link made before the forms existed
+        link["form_id"] = implicit_form_id(link["hub"])
+    link["kind"] = link["kind"] or "single"
+    return link
 
 
 def _set_link(token: str, **fields) -> None:
@@ -341,9 +433,9 @@ def _answers(token: str) -> dict:
 
 
 def _next_question(link):
-    """The first question of the hub's form that this link has no answer to yet, or None."""
+    """The first question of the link's form that this link has no answer to yet, or None."""
     done = _answers(link["token"])
-    for q in get_questions(link["hub"]):
+    for q in get_questions(link["hub"], link["form_id"]):
         if q["id"] not in done:
             return q
     return None
@@ -394,25 +486,86 @@ async def _admin_gate(update, context, command, override_chat_id):
 
 @register_hub_command("joinform")
 async def joinform_command(update: Update, context: ContextTypes.DEFAULT_TYPE, override_chat_id: str = None):
-    """/joinform lang | list | add | edit | remove | reorder | preview | retranslate | answers - the hub's one form. See the module docstring."""
+    """/joinform [@form] lang | list | add | edit | remove | reorder | preview | retranslate | answers, and forms | new | drop.
+    A group can have several forms; @name picks one (not needed while there is only one). See the module docstring."""
     hub = await _admin_gate(update, context, "joinform", override_chat_id)
     if hub is None:
         return
     reply = update.message.reply_text
-    parts = (update.message.text or "").split(None, 2)
+    text = (update.message.text or "").split(None, 1)
+    tail = text[1] if len(text) > 1 else ""
+    form_name_given = None
+    if tail.startswith("@"):
+        first, _, tail = tail.partition(" ")
+        form_name_given = first[1:]
+        tail = tail.strip()
+    parts = ["/joinform"] + tail.split(None, 1)
     sub = parts[1].lower() if len(parts) > 1 else ""
     rest = parts[2] if len(parts) > 2 else ""
-    questions = get_questions(hub)
+
+    # --- the forms themselves -------------------------------------------------------------------------------------
+    if sub == "forms":
+        forms = list_forms(hub)
+        if not forms:
+            await reply("No forms yet. The first /joinform add or /joinform lang makes the 'default' one; more with /joinform new <name>.")
+            return
+        lines = [f"@{name}  -  {len(get_questions(hub, fid))} question(s), written in {_lang_label(form_lang(hub, fid))}"
+                 + ("" if stored_form_lang(hub, fid) else " (language not set)") for fid, name in forms]
+        await reply("The forms of this group:\n\n" + "\n".join(lines) + "\n\nWork on one with /joinform @name list | add | lang ...")
+        return
+    if sub == "new":
+        name = rest.strip().lstrip("@")
+        if not FORM_NAME_RE.match(name):
+            await reply(f"{ICON_WARNING} A form name is 1-20 letters, digits or _ , e.g. /joinform new kids")
+        elif form_id_by_name(hub, name) is not None:
+            await reply(f"{ICON_WARNING} There is a form called '{name}' already.")
+        elif len(list_forms(hub)) >= MAX_FORMS:
+            await reply(f"{ICON_WARNING} A group can have {MAX_FORMS} forms - drop one first (/joinform drop <name>).")
+        else:
+            create_form(hub, name)
+            await reply(f"✅ Form '{name}' created. Set its language and add questions: /joinform @{name} lang uk, /joinform @{name} add \"Question\"")
+        return
+    if sub == "drop":
+        fid = form_id_by_name(hub, rest.strip().lstrip("@"))
+        if fid is None:
+            await reply(f"{ICON_WARNING} No such form. See /joinform forms.")
+        else:
+            drop_form(hub, fid)
+            await reply(f"✅ Form '{rest.strip().lstrip('@')}' dropped with its questions; its links that nobody used yet no longer work. Answers already given are kept.")
+        return
+
+    # --- everything else works on ONE form --------------------------------------------------------------------------
+    if sub == "answers":
+        fid = None
+        if form_name_given:
+            fid, error = pick_form(hub, form_name_given)
+            if error:
+                await reply(f"{ICON_WARNING} {error}")
+                return
+        wanted = rest.strip()
+        if wanted and not (wanted.isdigit() and 1 <= int(wanted) <= ANSWERS_MAX):
+            await reply(f"{ICON_WARNING} Give a number from 1 to {ANSWERS_MAX}, e.g. /joinform answers 10")
+            return
+        await reply(build_answers_text(recent_answers(hub, int(wanted) if wanted else ANSWERS_DEFAULT, fid)))
+        return
+
+    writes = sub in ("lang", "add")
+    fid, error = pick_form(hub, form_name_given, create=writes)
+    if error:
+        await reply(f"{ICON_WARNING} {error}")
+        return
+    questions = get_questions(hub, fid)
+    at = f"@{form_name(fid)} " if fid is not None and len(list_forms(hub)) > 1 else ""
 
     if sub == "lang":
         wanted = rest.strip().lower()
         if not wanted:
-            await reply(f"{_lang_note(hub)}\n\nChange it with /joinform lang uk|en|es")
+            await reply(f"{_lang_note(hub, fid)}\n\nChange it with /joinform {at}lang uk|en|es")
         elif wanted not in LANGS:
             await reply(f"{ICON_WARNING} Choose one of: uk, en, es.")
         else:
-            changed = stored_form_lang(hub) != wanted
-            set_form_lang(hub, wanted, update.effective_user.id)
+            changed = stored_form_lang(hub, fid) != wanted
+            set_form_lang(hub, wanted, update.effective_user.id, fid)
             note = ("\nThe questions already in the form are now taken as written in this language - their old translations were dropped "
                     "and are made again when needed." if changed and questions else "")
             await reply(f"✅ The questions are written in {_lang_label(wanted)}.{note}")
@@ -424,14 +577,10 @@ async def joinform_command(update: Update, context: ContextTypes.DEFAULT_TYPE, o
         for i, q in enumerate(questions, start=1):
             notes.append(f"{i}. " + (_translation_note(await ensure_translations(hub, q, force=True)) or "-"))
         await reply("\n".join(notes))
-    elif sub == "answers":
-        wanted = rest.strip()
-        if wanted and not (wanted.isdigit() and 1 <= int(wanted) <= ANSWERS_MAX):
-            await reply(f"{ICON_WARNING} Give a number from 1 to {ANSWERS_MAX}, e.g. /joinform answers 10")
-            return
-        await reply(build_answers_text(recent_answers(hub, int(wanted) if wanted else ANSWERS_DEFAULT)))
     elif sub in ("list", "preview"):
         head = "The form a person sees:" if sub == "preview" else "The join form:"
+        if at:
+            head = head.replace("form", f"form @{form_name(fid)}", 1)
         shown, lang = questions, None
         if sub == "preview" and rest.strip():
             lang = rest.strip().lower()
@@ -440,25 +589,25 @@ async def joinform_command(update: Update, context: ContextTypes.DEFAULT_TYPE, o
                 return
             shown = []
             for q in questions:
-                text, choices = await localized(hub, lang, q)
-                shown.append({**q, "question": text, "choices": choices})
+                text_, choices = await localized(hub, lang, q)
+                shown.append({**q, "question": text_, "choices": choices})
             head = f"The form a person sees in {_lang_label(lang)}:"
-        await reply(f"{head}\n\n{_describe(shown, _lang_note(hub) if lang is None else '')}")
+        await reply(f"{head}\n\n{_describe(shown, _lang_note(hub, fid) if lang is None else '', at)}")
     elif sub == "add":
         if len(questions) >= MAX_QUESTIONS:
             await reply(f"{ICON_WARNING} The form has {MAX_QUESTIONS} questions already - remove one first.")
             return
-        if not questions and stored_form_lang(hub) is None:
-            await reply(f"{ICON_WARNING} First choose the language you write the questions in: /joinform lang uk|en|es")
+        if not questions and stored_form_lang(hub, fid) is None:
+            await reply(f"{ICON_WARNING} First choose the language you write the questions in: /joinform {at}lang uk|en|es")
             return
-        text, choices, error = parse_question(rest)
+        text_, choices, error = parse_question(rest)
         if error:
             await reply(f"{ICON_WARNING} {error}\n\n{FORM_USAGE}")
             return
-        qid = add_question(hub, text, choices)
-        added = next(q for q in get_questions(hub) if q["id"] == qid)
+        qid = add_question(hub, text_, choices, fid)
+        added = next(q for q in get_questions(hub, fid) if q["id"] == qid)
         note = _translation_note(await ensure_translations(hub, added))
-        await reply(f"✅ Added as question {len(questions) + 1}.\n\n{_describe(get_questions(hub), _lang_note(hub))}" + (f"\n\n{note}" if note else ""))
+        await reply(f"✅ Added as question {len(questions) + 1}.\n\n{_describe(get_questions(hub, fid), _lang_note(hub, fid), at)}" + (f"\n\n{note}" if note else ""))
     elif sub in ("remove", "edit", "reorder"):
         nums = rest.split(None, 1)
         if not nums or not nums[0].isdigit():
@@ -467,68 +616,130 @@ async def joinform_command(update: Update, context: ContextTypes.DEFAULT_TYPE, o
         n = int(nums[0])
         note = ""
         if sub == "remove":
-            ok = remove_question(hub, n)
+            ok = remove_question(hub, n, fid)
         elif sub == "reorder":
             m = nums[1].strip() if len(nums) > 1 else ""
             if not m.isdigit():
                 await reply(f"{ICON_WARNING} Give the two question numbers.\n\n{FORM_USAGE}")
                 return
-            ok = swap_questions(hub, n, int(m))
+            ok = swap_questions(hub, n, int(m), fid)
         else:
-            text, choices, error = parse_question(nums[1] if len(nums) > 1 else "")
+            text_, choices, error = parse_question(nums[1] if len(nums) > 1 else "")
             if error:
                 await reply(f"{ICON_WARNING} {error}\n\n{FORM_USAGE}")
                 return
-            ok = edit_question(hub, n, text, choices)
+            ok = edit_question(hub, n, text_, choices, fid)
             if ok:
-                edited = get_questions(hub)[n - 1]
+                edited = get_questions(hub, fid)[n - 1]
                 note = _translation_note(await ensure_translations(hub, edited))
         if not ok:
             await reply(f"{ICON_WARNING} There is no such question (the form has {len(questions)}).")
             return
-        await reply(f"✅ Done.\n\n{_describe(get_questions(hub), _lang_note(hub))}" + (f"\n\n{note}" if note else ""))
+        await reply(f"✅ Done.\n\n{_describe(get_questions(hub, fid), _lang_note(hub, fid), at)}" + (f"\n\n{note}" if note else ""))
     else:
         await reply(f"{ICON_WARNING} /joinform what?\n\n{FORM_USAGE}")
 
 
+def _take_option(args: list, name: str):
+    """Removes `name <value>` from `args` -> (value or None, rest). A flag without a value gives ('', rest)."""
+    low = [a.lower() for a in args]
+    if name not in low:
+        return None, args
+    i = low.index(name)
+    value = args[i + 1] if i + 1 < len(args) else ""
+    return value, args[:i] + args[i + 2:]
+
+
 @register_hub_command("joinlink")
 async def joinlink_command(update: Update, context: ContextTypes.DEFAULT_TYPE, override_chat_id: str = None):
-    """/joinlink <target> | list | revoke <token> - one-time links to the form. See the module docstring."""
+    """/joinlink <target> [-form name] | -open [-form name] [-max N] | list | revoke <token>. See the module docstring."""
     hub = await _admin_gate(update, context, "joinlink", override_chat_id)
     if hub is None:
         return
     reply = update.message.reply_text
-    args = context.args or []
+    args = list(context.args or [])
     if not args:
-        await reply(f"{ICON_WARNING} Where should the person be invited after the form?\n\n{LINK_USAGE}")
+        await reply(f"{ICON_WARNING} Which kind of link?\n\n{LINK_USAGE}")
         return
 
     if args[0].lower() == "list":
         with get_connection() as conn:
             rows = conn.execute(
-                "SELECT token, target_chat_id, status, user_id, created_at FROM join_form_links WHERE hub_chat_id = ? ORDER BY rowid DESC LIMIT 10",
+                "SELECT token, target_chat_id, status, user_id, created_at, kind, form_id, max_uses, "
+                "(SELECT COUNT(*) FROM join_form_links c WHERE c.parent_token = l.token) "
+                "FROM join_form_links l WHERE hub_chat_id = ? AND kind != 'session' ORDER BY rowid DESC LIMIT 10",
                 (hub,)).fetchall()
         if not rows:
             await reply("No links yet.")
             return
-        await reply("The latest links:\n\n" + "\n".join(
-            f"{t}  ->  {target}  [{status}]" + (f"  user {uid}" if uid else "") + f"  ({created})"
-            for t, target, status, uid, created in rows))
+        many = len(list_forms(hub)) > 1
+        lines = []
+        for t, target, status, uid, created, kind, fid, max_uses, passed in rows:
+            form = f" @{form_name(fid)}" if many and fid else ""
+            if kind == "shared":
+                lines.append(f"{t}  open{form}  [{status}]  {passed} filled in" + (f" of {max_uses}" if max_uses else "") + f"  ({created})")
+            else:
+                lines.append(f"{t}  ->  {target}{form}  [{status}]" + (f"  user {uid}" if uid else "") + f"  ({created})")
+        await reply("The latest links:\n\n" + "\n".join(lines))
         return
 
     if args[0].lower() == "revoke":
         link = _link(args[1]) if len(args) > 1 else None
-        if not link or link["hub"] != hub:
+        if not link or link["hub"] != hub or link["kind"] == "session":
             await reply(f"{ICON_WARNING} No such link here.")
         elif link["status"] == "done":
             await reply(f"{ICON_WARNING} That link has been used already.")
         else:
             _set_link(link["token"], status="revoked")
-            await reply("✅ The link no longer works.")
+            await reply("✅ The link no longer works." + (" People who already started keep going." if link["kind"] == "shared" else ""))
         return
 
-    if not get_questions(hub):
+    form_value, args = _take_option(args, "-form")
+    max_value, args = _take_option(args, "-max")
+    shared = any(a.lower() == "-open" for a in args)
+    args = [a for a in args if a.lower() != "-open"]
+    if form_value == "":
+        await reply(f"{ICON_WARNING} -form needs the name of the form.\n\n{LINK_USAGE}")
+        return
+    fid, error = pick_form(hub, form_value)
+    if error:
+        await reply(f"{ICON_WARNING} {error}")
+        return
+    if fid is None or not get_questions(hub, fid):
         await reply(f"{ICON_WARNING} The form has no questions yet - add some with /joinform add first.")
+        return
+    max_uses = None
+    if max_value is not None:
+        if not shared:
+            await reply(f"{ICON_WARNING} -max only goes with -open (how many people may fill the shared form in).")
+            return
+        if not max_value.isdigit() or not 1 <= int(max_value) <= 100000:
+            await reply(f"{ICON_WARNING} -max needs a number, e.g. -max 50.")
+            return
+        max_uses = int(max_value)
+    form_label = f" @{form_name(fid)}" if len(list_forms(hub)) > 1 else ""
+
+    if shared:
+        if args:
+            await reply(f"{ICON_WARNING} A shared link has no target chat - leave '{args[0]}' out, or drop -open for a one-time link with an invitation.")
+            return
+        token = secrets.token_urlsafe(8)
+        with get_connection() as conn:
+            conn.execute(
+                "INSERT INTO join_form_links (token, hub_chat_id, target_chat_id, created_by, created_at, status, form_id, kind, max_uses) "
+                "VALUES (?, ?, '', ?, ?, 'open', ?, 'shared', ?)",
+                (token, hub, str(update.effective_user.id), now2ddmmyy(), fid, max_uses),
+            )
+            conn.commit()
+        await reply(
+            f"✅ Shared link to the form{form_label}. Post it anywhere - everybody can fill the form in, once each, and nobody is "
+            f"invited anywhere afterwards:\n\nhttps://t.me/{context.bot.username}?start={START_PREFIX}{token}"
+            + (f"\n\nIt stops after {max_uses} people." if max_uses else "")
+            + "\n\nSomebody who has already filled this form in is told so. /joinlink revoke <token> closes it.")
+        return
+
+    if not args:
+        await reply(f"{ICON_WARNING} Where should the person be invited after the form? (or -open for a shared link with no invitation)\n\n{LINK_USAGE}")
         return
     target, label = _resolve_target(hub, args[0])
     if target is None:
@@ -541,12 +752,13 @@ async def joinlink_command(update: Update, context: ContextTypes.DEFAULT_TYPE, o
     token = secrets.token_urlsafe(8)
     with get_connection() as conn:
         conn.execute(
-            "INSERT INTO join_form_links (token, hub_chat_id, target_chat_id, created_by, created_at, status) VALUES (?, ?, ?, ?, ?, 'new')",
-            (token, hub, target, str(update.effective_user.id), now2ddmmyy()),
+            "INSERT INTO join_form_links (token, hub_chat_id, target_chat_id, created_by, created_at, status, form_id, kind) "
+            "VALUES (?, ?, ?, ?, ?, 'new', ?, 'single')",
+            (token, hub, target, str(update.effective_user.id), now2ddmmyy(), fid),
         )
         conn.commit()
     await reply(
-        f"✅ One-time link to the form; after it the person is invited to {info}:\n\n"
+        f"✅ One-time link to the form{form_label}; after it the person is invited to {info}:\n\n"
         f"https://t.me/{context.bot.username}?start={START_PREFIX}{token}\n\n"
         f"It works for the first person who opens it and nobody else."
     )
@@ -568,7 +780,7 @@ async def _ask_language(bot, chat_id, link) -> None:
 
 
 async def _ask(bot, chat_id, link, q: dict) -> None:
-    questions = get_questions(link["hub"])
+    questions = get_questions(link["hub"], link["form_id"])
     number = next((i for i, x in enumerate(questions, start=1) if x["id"] == q["id"]), 1)
     lang = link.get("lang") or DEFAULT_LANG
     text, buttons = await localized(link, lang, q)
@@ -579,15 +791,50 @@ async def _ask(bot, chat_id, link, q: dict) -> None:
         await bot.send_message(chat_id=chat_id, text=text + "\n\n" + tr(lang, "type_answer"))
 
 
+def _enter_shared(shared: dict, user):
+    """Somebody opened a SHARED link -> (their own session link, None), or (None, the text key to tell them why not).
+    Each person gets a session row of their own (kind 'session'); everything after that is the ordinary one-person flow."""
+    if not feature_available(shared["hub"], int(shared["created_by"] or 0), FEATURE):
+        return None, "inactive"
+    if not get_questions(shared["hub"], shared["form_id"]):
+        return None, "no_questions"
+    uid = str(user.id)
+    with get_connection() as conn:
+        if conn.execute("SELECT 1 FROM join_form_links WHERE form_id = ? AND user_id = ? AND status IN ('answered', 'done') LIMIT 1",
+                        (shared["form_id"], uid)).fetchone():
+            return None, "already_filled"
+        mine = conn.execute("SELECT token FROM join_form_links WHERE parent_token = ? AND user_id = ? AND status = 'filling' LIMIT 1",
+                            (shared["token"], uid)).fetchone()
+        if mine:
+            return _link(mine[0]), None
+        if shared["max_uses"]:
+            used = conn.execute("SELECT COUNT(*) FROM join_form_links WHERE parent_token = ?", (shared["token"],)).fetchone()[0]
+            if used >= shared["max_uses"]:
+                return None, "used"
+        token = secrets.token_urlsafe(8)
+        conn.execute(
+            "INSERT INTO join_form_links (token, hub_chat_id, target_chat_id, created_by, created_at, status, user_id, form_id, kind, parent_token) "
+            "VALUES (?, ?, '', ?, ?, 'filling', ?, ?, 'session', ?)",
+            (token, shared["hub"], shared["created_by"], now2ddmmyy(), uid, shared["form_id"], shared["token"]))
+        conn.commit()
+    return _link(token), None
+
+
 async def begin_form(update: Update, context: ContextTypes.DEFAULT_TYPE, token: str) -> None:
     """/start jf_<token>: the person opened a link."""
     reply = update.message.reply_text
     user = update.effective_user
     guess = guess_lang(user)
     link = _link(token)
-    if not link or link["status"] == "revoked":
+    if not link or link["status"] == "revoked" or link["kind"] == "session":
         await reply(tr(guess, "bad_link"))
         return
+    if link["kind"] == "shared":
+        link, problem = _enter_shared(link, user)
+        if link is None:
+            await reply(tr(guess, problem))
+            return
+        token = link["token"]
     if link["user_id"] and link["user_id"] != str(user.id):
         await reply(tr(link.get("lang") or guess, "taken"))
         return
@@ -597,7 +844,7 @@ async def begin_form(update: Update, context: ContextTypes.DEFAULT_TYPE, token: 
     if not feature_available(link["hub"], int(link["created_by"] or 0), FEATURE):
         await reply(tr(link.get("lang") or guess, "inactive"))
         return
-    if not get_questions(link["hub"]):
+    if not get_questions(link["hub"], link["form_id"]):
         await reply(tr(link.get("lang") or guess, "no_questions"))
         return
 
@@ -638,7 +885,7 @@ async def language_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     if q is None:
         await _finish(context.bot, chat_id, link, query.from_user)
         return
-    await context.bot.send_message(chat_id=chat_id, text=tr(lang, "continue" if _answers(link["token"]) else "hello"))
+    await context.bot.send_message(chat_id=chat_id, text=tr(lang, "continue" if _answers(link["token"]) else ("hello" if link["target"] else "hello_open")))
     await _ask(context.bot, chat_id, link, q)
 
 
@@ -732,6 +979,10 @@ async def _finish(bot, chat_id, link, user) -> None:
     if first_time:
         _set_link(link["token"], status="answered", answered_at=now2ddmmyy())
         asyncio.ensure_future(_write_sheet_row(link, user))
+    if not link["target"]:                       # a pass through a SHARED link: the answers are all there is
+        _set_link(link["token"], status="done")
+        await bot.send_message(chat_id=chat_id, text=tr(lang, "saved_only"))
+        return
     try:
         invite = await bot.create_chat_invite_link(
             chat_id=int(link["target"]), member_limit=1,
@@ -758,18 +1009,20 @@ async def _write_sheet_row(link, user) -> None:
         ss = await open_spreadsheet(sheet_id) if sheet_id else None
         if ss is None:
             return
+        name = form_name(link["form_id"]) if link.get("form_id") is not None else DEFAULT_FORM
+        tab = SHEET_TAB if name == DEFAULT_FORM else f"{SHEET_TAB}_{name}"
         try:
-            ws = await ss.worksheet(SHEET_TAB)
+            ws = await ss.worksheet(tab)
         except WorksheetNotFound:
-            ws = await ss.add_worksheet(title=SHEET_TAB, rows=1000, cols=12)
+            ws = await ss.add_worksheet(title=tab, rows=1000, cols=12)
         answers = {text: ans for text, ans in _answers(link["token"]).values()}
         header = list(await ws.row_values(1))
         wanted = SHEET_BASE + header[len(SHEET_BASE):] if header[:len(SHEET_BASE)] == SHEET_BASE else list(SHEET_BASE)
         wanted += [t for t in answers if t not in wanted]
         if wanted != header:
             await ws.update("A1", [wanted])
-        name = " ".join(x for x in (getattr(user, "first_name", None), getattr(user, "last_name", None)) if x)
-        row = [now2ddmmyy(), str(user.id), getattr(user, "username", None) or "", name, link["target"]]
+        person = " ".join(x for x in (getattr(user, "first_name", None), getattr(user, "last_name", None)) if x)
+        row = [now2ddmmyy(), str(user.id), getattr(user, "username", None) or "", person, link["target"]]
         await ws.append_row(row + [answers.get(h, "") for h in wanted[len(SHEET_BASE):]])
     except Exception as e:
         logger.error(f"Join form {link['token']}: the JoinForm tab was not written (the answers are in the database): {e}")
